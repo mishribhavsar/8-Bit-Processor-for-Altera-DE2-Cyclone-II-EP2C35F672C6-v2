@@ -1,7 +1,9 @@
 `timescale 1ns/1ps
 // Iterative MUL/DIV unit: shift-add multiply / restoring divide, 8 iterations
 // start -> busy -> done (held until ack). Flags match the ALU.
-module muldiv (
+module muldiv #(
+    parameter TW = 3              // tag width
+) (
     input            clk,
     input            rst,
     input            en,          // clock enable
@@ -10,13 +12,13 @@ module muldiv (
     input            is_div,
     input      [7:0] a,           // Rd (multiplicand / dividend)
     input      [7:0] b,           // Rs (multiplier   / divisor)
-    input      [2:0] tag_in,
+    input   [TW-1:0] tag_in,
     input            ack,         // result consumed
     output           busy,        // cannot accept a new operation
     output reg       done,
     output reg [7:0] result,
     output reg [4:0] flags,       // {AF, OF, CF, PF, ZF}
-    output reg [2:0] tag
+    output reg [TW-1:0] tag
 );
     reg        running, div_q;
     reg [3:0]  cnt;

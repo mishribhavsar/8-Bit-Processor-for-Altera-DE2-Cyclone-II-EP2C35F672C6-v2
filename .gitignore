@@ -8,3 +8,10 @@ quartus/output_files/
 quartus/simulation/
 quartus/*.qws
 quartus/*.bak
+sim/stress.hex
+sim/bench.csv
+sim/run.log
+sim/matrix.log
+sim/*.vvp
+sim/*.vcd
+__pycache__/

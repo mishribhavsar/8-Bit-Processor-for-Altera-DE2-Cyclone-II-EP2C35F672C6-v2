@@ -25,7 +25,7 @@ module processor #(
     wire [7:0]  pc_next;
     wire [15:0] instr;
 
-    memory #(.PROGRAM_FILE(PROGRAM_FILE)) MEM_inst (.addr(PC), .instr(instr));
+    memory #(.PROGRAM_FILE(PROGRAM_FILE)) MEM_inst (.addr(PC), .instr(instr), .addr2(8'd0), .instr2());
 
     // ---------------- decode ----------------
     wire [3:0] alu_op;

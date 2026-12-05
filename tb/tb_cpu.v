@@ -31,14 +31,41 @@ module tb_cpu;
     reg         clk = 1'b0, rst = 1'b1, en = 1'b0;
     reg  [7:0]  io_in = 8'h00;
     wire [7:0]  io_out, pc_out, retire_pc;
-    wire [15:0] retire_instr;
+    wire [15:0] retire_instr, retire_instr2;
+    wire        retire_fused;
     wire        retire_valid, halted, zf, pf, cf, of, af;
     wire [31:0] regs_flat;
 
+`ifndef P_FUSE
+  `define P_FUSE 1
+`endif
+`ifndef P_BPRED
+  `define P_BPRED 3
+`endif
+`ifndef P_EARLY
+  `define P_EARLY 1
+`endif
+`ifndef P_MEMDEP
+  `define P_MEMDEP 1
+`endif
+`ifndef P_ROB
+  `define P_ROB 8
+`endif
+`ifndef P_FR
+  `define P_FR 1
+`endif
+`ifdef OOO
+    `DUT_MODULE #(.PROGRAM_FILE("../mem/program.hex"), .FUSE(`P_FUSE), .BPRED(`P_BPRED),
+                  .EARLY(`P_EARLY), .MEMDEP(`P_MEMDEP), .ROB(`P_ROB), .FLAG_RENAME(`P_FR)) dut (
+`else
     `DUT_MODULE #(.PROGRAM_FILE("../mem/program.hex")) dut (
+`endif
         .clk(clk), .rst(rst), .en(en), .io_in(io_in), .io_out(io_out),
         .pc_out(pc_out), .retire_valid(retire_valid), .retire_pc(retire_pc),
         .retire_instr(retire_instr), .halted(halted),
+`ifdef OOO
+        .retire_fused(retire_fused), .retire_instr2(retire_instr2),
+`endif
         .zf(zf), .pf(pf), .cf(cf), .of(of), .af(af), .regs_flat(regs_flat)
     );
 
@@ -47,7 +74,7 @@ module tb_cpu;
 
     integer errors = 0, checks = 0;
     integer cycles = 0, retired = 0, n_fwd = 0, n_flush_e = 0, n_flush_d = 0;
-    integer n_stall = 0, rob_occ = 0, n_rob_full = 0;
+    integer n_stall = 0, rob_occ = 0, n_rob_full = 0, n_fused = 0, n_ldfwd = 0;
     integer idle = 0;               // enabled cycles since the last retirement
     reg     trace = 0;
     integer k;
@@ -105,9 +132,10 @@ module tb_cpu;
                              dut.flush_e ? "flush IF+ID" : dut.flush_d ? "flush IF" : "");
 `endif
 `ifdef OOO
-                if (dut.flush) n_flush_e = n_flush_e + 1;     // mispredicts
+                if (dut.rec) n_flush_e = n_flush_e + 1;       // mispredict recoveries
                 rob_occ = rob_occ + dut.count;
-                if (dut.count == 8) n_rob_full = n_rob_full + 1;
+                if (dut.count == dut.ROB) n_rob_full = n_rob_full + 1;
+                if (dut.ls_issue && dut.sel_hit) n_ldfwd = n_ldfwd + 1;
 `endif
                 // liveness: a core that stops retiring before HLT is deadlocked
                 if (retire_valid) idle = 0;
@@ -121,6 +149,16 @@ module tb_cpu;
                     if (retire_instr !== m_rom[m_pc]) fail("RETIRE_INSTR", retire_instr, m_rom[m_pc]);
                     model_step(io_in);
                     retired = retired + 1;
+`ifdef OOO
+                    if (retire_fused) begin                // second instruction of a fused pair
+                        checks = checks + 1;
+                        if (retire_instr2 !== m_rom[m_pc]) fail("RETIRE_INSTR2", retire_instr2, m_rom[m_pc]);
+                        if (retire_pc + 8'd1 !== m_pc)     fail("RETIRE_PC2", retire_pc + 8'd1, m_pc);
+                        model_step(io_in);
+                        retired = retired + 1;
+                        n_fused = n_fused + 1;
+                    end
+`endif
                 end
             end
             #1 clk = 1'b1;
@@ -159,16 +197,71 @@ module tb_cpu;
         end
     endtask
 
+    // biased random program: short loops, fusable ALU+branch pairs, loads and
+    // stores to a handful of addresses so they alias in flight
+    function [7:0] rnd_addr(input integer x);
+        rnd_addr = (x % 10 == 0) ? 8'hFE : (x % 10 == 1) ? 8'hFF : (x & 7);
+    endfunction
+
+    task load_biased_program;
+        reg [15:0] w;
+        reg [4:0]  op;
+        reg [1:0]  rd, rs;
+        reg [7:0]  im;
+        integer    p, x;
+        begin
+            for (k = 0; k < 256; k = k + 1) begin
+                x = $random & 32'h7fffffff;
+                p = x % 100;
+                x = $random & 32'h7fffffff;
+                rd = $random; rs = $random;
+                im = 8'd0;
+                if (k < 4) begin                                  // small pointers in registers
+                    op = 5'h10; rd = k; im = $random & 7;
+                end else if (p < 30) begin                        // ALU
+                    op = (x % 13); if (op >= 5'h0D) op = 5'h0B;
+                    if (x % 3 == 0) op = 5'h06;                   // CMP
+                end else if (p < 36) begin
+                    op = (x & 1) ? 5'h0D : 5'h0E;                  // MUL / DIV
+                end else if (p < 46) begin
+                    op = 5'h10; im = (x % 4 == 0) ? $random : ($random & 7);   // LDI, mostly small
+                end else if (p < 72) begin                        // memory
+                    op = 5'h11 + (x % 4);
+                    im = rnd_addr($random & 32'h7fffffff);
+                end else if (p < 92) begin                        // BEQ / BNE, near target
+                    op = (x & 1) ? 5'h16 : 5'h17;
+                    im = k + ((x / 2) % 15) - 9;
+                end else if (p < 95) begin
+                    op = 5'h15; im = k + ((x / 2) % 9) - 3;      // JMP
+                end else if (p < 99) begin
+                    op = 5'h0F;
+                end else
+                    op = 5'h18;
+                w = (op >= 5'h10 && op != 5'h13 && op != 5'h14) ? {op, rd, 1'b0, im} :
+                    (op == 5'h13 || op == 5'h14) ? {op, rd, rs & 2'b11, 7'd0} : {op, rd, rs, 7'd0};
+                if (op >= 5'h11 && op <= 5'h12) w = {op, rd, 1'b0, im};
+                if (op == 5'h13 || op == 5'h14) w = {op, rd, rs, 7'd0};
+                m_rom[k] = w;
+                dut.MEM_inst.mem[k] = w;
+            end
+        end
+    endtask
+
+`ifndef N_STRESS
+  `define N_STRESS 400
+`endif
+    reg [15:0] m_all [0:256*`N_STRESS-1];
+
     task stats_reset; begin cycles = 0; retired = 0; n_fwd = 0; n_flush_e = 0; n_flush_d = 0;
-                            n_stall = 0; rob_occ = 0; n_rob_full = 0; end endtask
+                            n_stall = 0; rob_occ = 0; n_rob_full = 0; n_fused = 0; n_ldfwd = 0; end endtask
 
     task print_stats; begin
 `ifdef PIPE
         $display("   forwards %0d, IF+ID flushes %0d, IF flushes %0d, MUL/DIV stall cycles %0d",
                  n_fwd, n_flush_e, n_flush_d, n_stall);
 `elsif OOO
-        $display("   mispredict flushes %0d, avg ROB occupancy %0d.%01d, ROB-full cycles %0d",
-                 n_flush_e, rob_occ / (cycles ? cycles : 1), (rob_occ * 10 / (cycles ? cycles : 1)) % 10, n_rob_full);
+        $display("   mispredict recoveries %0d, fused pairs %0d, avg ROB occupancy %0d.%01d, ROB-full cycles %0d, forwarded loads %0d",
+                 n_flush_e, n_fused, rob_occ / (cycles ? cycles : 1), (rob_occ * 10 / (cycles ? cycles : 1)) % 10, n_rob_full, n_ldfwd);
 `endif
     end endtask
 
@@ -191,6 +284,7 @@ module tb_cpu;
     initial begin
         $display("\n##### %s #####", `DUT_NAME);
 
+`ifndef ONLY_BIASED
         // ---------------- Test 1: demo program ----------------
         $display("\n=== Test 1: demo program, N = 10 (sum 1..10) ===");
         load_program("../mem/program.hex");
@@ -254,6 +348,50 @@ module tb_cpu;
         $display(" %0d instructions retired in %0d enabled cycles", retired, cycles);
         print_stats;
         $display("Test 3 done, errors so far: %0d", errors);
+
+`endif
+        // ---------------- Test 5: biased random programs ----------------
+        $display("\n=== Test 5: 600 biased random programs (loops, aliasing loads/stores, fusable pairs) ===");
+        stats_reset;
+        for (t = 0; t < 600; t = t + 1) begin
+            load_biased_program;
+            cycle(0, 1);
+            io_in = $random;
+            for (c = 0; c < 400; c = c + 1) begin
+`ifndef OOO
+                io_in = $random;
+`endif
+                if (($random & 255) == 0) cycle($random, 1);
+                else                      cycle(($random & 7) != 0, 0);
+            end
+            check_memory;
+        end
+        $display(" %0d instructions retired in %0d enabled cycles", retired, cycles);
+        print_stats;
+        $display("Test 5 done, errors so far: %0d", errors);
+
+        // ---------------- Test 6: template stress programs ----------------
+        $display("\n=== Test 6: %0d template stress programs (tools/gen_stress.py) ===", `N_STRESS);
+        $readmemh("stress.hex", m_all);
+        stats_reset;
+        for (t = 0; t < `N_STRESS; t = t + 1) begin
+            for (k = 0; k < 256; k = k + 1) begin
+                m_rom[k] = m_all[t * 256 + k]; dut.MEM_inst.mem[k] = m_all[t * 256 + k];
+            end
+            cycle(0, 1);
+            io_in = $random;
+            for (c = 0; c < 500; c = c + 1) begin
+`ifndef OOO
+                io_in = $random;
+`endif
+                if (($random & 511) == 0) cycle($random, 1);
+                else                      cycle(($random & 7) != 0, 0);
+            end
+            check_memory;
+        end
+        $display(" %0d instructions retired in %0d enabled cycles", retired, cycles);
+        print_stats;
+        $display("Test 6 done, errors so far: %0d", errors);
 
         // ---------------- Test 4: hold ----------------
         $display("\n=== Test 4: clock enable low freezes state ===");

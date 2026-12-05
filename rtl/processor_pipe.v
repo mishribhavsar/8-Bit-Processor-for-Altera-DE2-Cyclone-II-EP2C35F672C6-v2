@@ -26,7 +26,7 @@ module processor_pipe #(
     reg  [7:0]  pc_f;
     wire [15:0] instr_f;
 
-    memory #(.PROGRAM_FILE(PROGRAM_FILE)) MEM_inst (.addr(pc_f), .instr(instr_f));
+    memory #(.PROGRAM_FILE(PROGRAM_FILE)) MEM_inst (.addr(pc_f), .instr(instr_f), .addr2(8'd0), .instr2());
 
     // IF/ID pipeline register
     reg         valid_d;
