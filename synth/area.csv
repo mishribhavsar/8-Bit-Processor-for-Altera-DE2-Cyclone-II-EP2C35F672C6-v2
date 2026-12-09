@@ -1,0 +1,16 @@
+config,top,lut4,ff,ccu2c
+pipe,processor_pipe,565,198,26
+single,processor,276,45,58
+no_memdep,processor_ooo,4249,1418,40
+full,processor_ooo,5076,1426,40
+rob4,processor_ooo,4160,1311,38
+rob16,processor_ooo,6858,1677,44
+v3,processor_ooo_v3,1948,711,36
+no_flagren,processor_ooo,4795,1426,38
+rob32,processor_ooo,9847,2144,305
+no_lspipe,processor_ooo,5158,1397,40
+no_fuse,processor_ooo,5044,1410,36
+btfn,processor_ooo,3924,990,48
+bimodal,processor_ooo,4061,1140,38
+gshare,processor_ooo,4427,1164,40
+no_early,processor_ooo,4929,1408,38

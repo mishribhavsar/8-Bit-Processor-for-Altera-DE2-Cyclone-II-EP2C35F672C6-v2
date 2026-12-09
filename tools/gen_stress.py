@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """gen_stress.py -- random programs built from templates that stress the
 out-of-order memory and recovery logic (aliasing stores, store addresses that
-arrive late, slow ops holding the ROB head, wrong-path loads, short loops).
+arrive late, store data that arrives late, load addresses that arrive late,
+slow ops holding the ROB head, wrong-path loads, short loops).
 
 usage: python3 gen_stress.py out.hex [count] [seed]
 Writes count programs of 256 words each, back to back.
@@ -28,7 +29,7 @@ def program(rng):
     addr = lambda: rng.choice(ADDRS[:4] * 3 + ADDRS[4:])
     while len(code) < 240:
         a, b, c, d = rng.sample(regs, 4)
-        t = rng.randrange(9)
+        t = rng.randrange(10)
         if t == 0:      # store address produced by a slow op, then a load to the same address
             x = addr()
             code += [("LDI", a, 0, x), ("LDI", b, 0, 1), (rng.choice(["MUL", "DIV"]), a, b, 0),
@@ -66,6 +67,10 @@ def program(rng):
         elif t == 6:    # output port traffic
             code += [("LDI", a, 0, rng.randrange(256)), ("ST", a, 0, 0xFE), ("LD", b, 0, 0xFE),
                      ("LD", c, 0, 0xFF), ("STR", b, d, 0)]
+        elif t == 8:    # store data from a slow op, then a load whose address arrives late (from memory)
+            x, y = rng.sample([1, 2, 3], 2)
+            code += [("LDI", c, 0, x), ("ST", c, 0, y), ("LDI", a, 0, rng.randrange(1, 256)),
+                     ("LDI", b, 0, 3), ("MUL", a, b, 0), ("ST", a, 0, x), ("LD", d, 0, y), ("LDR", b, d, 0)]
         else:           # a few random instructions
             for _ in range(rng.randrange(1, 4)):
                 op = rng.choice(list(OPS)[:15] + ["LDI", "LD", "ST", "LDR", "STR"])

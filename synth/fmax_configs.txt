@@ -1,0 +1,6 @@
+single|processor|
+pipe|processor_pipe|
+v3|processor_ooo_v3|
+full|processor_ooo|
+no_memdep|processor_ooo|-set MEMDEP 0
+no_lspipe|processor_ooo|-set LSPIPE 0

@@ -48,6 +48,9 @@ module tb_cpu;
 `ifndef P_MEMDEP
   `define P_MEMDEP 1
 `endif
+`ifndef P_LSPIPE
+  `define P_LSPIPE 1
+`endif
 `ifndef P_ROB
   `define P_ROB 8
 `endif
@@ -56,7 +59,7 @@ module tb_cpu;
 `endif
 `ifdef OOO
     `DUT_MODULE #(.PROGRAM_FILE("../mem/program.hex"), .FUSE(`P_FUSE), .BPRED(`P_BPRED),
-                  .EARLY(`P_EARLY), .MEMDEP(`P_MEMDEP), .ROB(`P_ROB), .FLAG_RENAME(`P_FR)) dut (
+                  .EARLY(`P_EARLY), .MEMDEP(`P_MEMDEP), .LSPIPE(`P_LSPIPE), .ROB(`P_ROB), .FLAG_RENAME(`P_FR)) dut (
 `else
     `DUT_MODULE #(.PROGRAM_FILE("../mem/program.hex")) dut (
 `endif
@@ -88,9 +91,16 @@ module tb_cpu;
         end
     endtask
 
+`ifdef OOO
+    `include "ooo_invariants.vh"
+`endif
+
     task check_state;
         begin
             checks = checks + 1;
+`ifdef OOO
+            check_invariants;
+`endif
             if (regs_flat !== {m_r[3], m_r[2], m_r[1], m_r[0]})
                 fail("REGS", regs_flat, {m_r[3], m_r[2], m_r[1], m_r[0]});
             if ({af, of, cf, pf, zf} !== m_flags) fail("FLAGS", {af, of, cf, pf, zf}, m_flags);

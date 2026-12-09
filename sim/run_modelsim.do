@@ -3,10 +3,14 @@
 #   Batch: vsim -c -do run_modelsim.do
 # Working directory must be sim/ so "../mem/program.hex" resolves.
 
+# tb_cpu reads the template stress programs from stress.hex
+if {![file exists stress.hex]} { exec python3 ../tools/gen_stress.py stress.hex 400 1 }
+
 if {[file exists work]} { vdel -lib work -all }
 vlib work
 set RTL {../rtl/ALU.v ../rtl/pc.v ../rtl/muldiv.v ../rtl/Controlunit.v ../rtl/Register.v ../rtl/memory.v
          ../rtl/data_mem.v ../rtl/processor.v ../rtl/processor_pipe.v ../rtl/processor_ooo.v}
+# all out-of-order configurations and the v3 baseline: run_bench.sh / run_matrix.sh (Icarus)
 
 # 1) exhaustive ALU check (~1M vectors)
 vlog -work work +incdir+../tb ../rtl/ALU.v ../tb/tb_alu.v
@@ -32,7 +36,7 @@ vsim -c work.tb_cpu
 run -all
 quit -sim
 
-# 3c) MUL/DIV unit (exhaustive) and CPI benchmark of all three cores
+# 3c) MUL/DIV unit (exhaustive) and cycle counts of all three cores (default OoO configuration)
 vlog -work work +incdir+../tb ../rtl/muldiv.v ../tb/tb_muldiv.v
 vsim -c work.tb_muldiv
 run -all
@@ -50,7 +54,7 @@ quit -sim
 
 # 5) waveforms: pipelined core running the demo program
 #    (for the out-of-order core use +define+OOO and add /tb_cpu/dut/head, tail,
-#     count, cdb_v, cdb_tag, flush)
+#     count, cdb_v, cdb_tag, rec, d_fuse)
 vlog -work work +incdir+../tb +define+PIPE {*}$RTL ../tb/tb_cpu.v
 vsim work.tb_cpu
 add wave -radix hex /tb_cpu/clk /tb_cpu/en /tb_cpu/dut/pc_f

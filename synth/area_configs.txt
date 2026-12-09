@@ -1,0 +1,15 @@
+single|processor|
+pipe|processor_pipe|
+full|processor_ooo|
+no_fuse|processor_ooo|-set FUSE 0
+btfn|processor_ooo|-set BPRED 0
+bimodal|processor_ooo|-set BPRED 1
+gshare|processor_ooo|-set BPRED 2
+no_early|processor_ooo|-set EARLY 0
+no_memdep|processor_ooo|-set MEMDEP 0
+rob4|processor_ooo|-set ROB 4
+rob16|processor_ooo|-set ROB 16
+rob32|processor_ooo|-set ROB 32
+v3|processor_ooo_v3|
+no_flagren|processor_ooo|-set FLAG_RENAME 0
+no_lspipe|processor_ooo|-set LSPIPE 0

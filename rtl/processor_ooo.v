@@ -349,10 +349,13 @@ module processor_ooo #(
     reg          rm_sel;
     reg [3:0]    ra_rdy, rl_rdy, rl_hit, ra_bsy, rl_bsy;
     reg [1:0]    rm_rdy, rm_bsy;
-    reg [7:0]    rl_hd [0:3];
+    reg [TW-1:0] l_fi;
+    reg [3:0]    rl_ok, rl_go_q, rl_fh_q;       // store check, registered: used one cycle later
+    reg [TW-1:0] rl_fi_q [0:3];
+    reg [TW-1:0] rl_fi [0:3];
     reg [TW-1:0] la;
     reg          l_st, l_unk, l_two, l_h, l_hrdy, o, sel_hit;
-    reg [7:0]    l_a, l_d, sel_hd;
+    reg [7:0]    l_a, sel_hd;
     integer      e;
 
     always @(*) begin
@@ -366,20 +369,22 @@ module processor_ooo #(
             // every ROB slot is checked in parallel: an older store with an
             // unknown address blocks the load; one older store to the same
             // address forwards its data (when ready); two of them block
-            l_unk = 1'b0; l_h = 1'b0; l_two = 1'b0; l_hrdy = 1'b0; l_d = 8'd0;
+            l_unk = 1'b0; l_h = 1'b0; l_two = 1'b0; l_hrdy = 1'b0; l_fi = {TW{1'b0}};
             for (e = 0; e < ROB; e = e + 1) begin
                 o = rob_store[e] && (age(e, head) < la);
                 if (o && (MEMDEP == 0 || !rob_sa_v[e]))
                     l_unk = 1'b1;
                 else if (o && rob_st_addr[e] == l_a && l_a != 8'hFF) begin
                     l_two = l_h; l_h = 1'b1;
-                    l_hrdy = rob_ready[e]; l_d = rob_st_data[e];
+                    l_hrdy = rob_ready[e]; l_fi = e;
                 end
             end
-            rl_rdy[i] = rl_busy[i] && rl_ar[i] && rl_br[i] &&
-                        (l_st || !(l_unk || l_two || (l_h && !l_hrdy)));
-            rl_hit[i] = l_h && !l_st;
-            rl_hd[i]  = l_d;
+            rl_ok[i]  = rl_busy[i] && rl_ar[i] && rl_br[i] && !(l_unk || l_two || (l_h && !l_hrdy));
+            rl_hit[i] = l_h;
+            rl_fi[i]  = l_fi;
+            // the pick uses last cycle's check: the check only gets more permissive
+            // over time, and a forwarded store's data stays in its ROB entry
+            rl_rdy[i] = rl_busy[i] && rl_ar[i] && rl_br[i] && (l_st || rl_go_q[i]);
         end
         for (i = 0; i < 2; i = i + 1) begin
             rm_bsy[i] = rm_busy[i];
@@ -395,8 +400,8 @@ module processor_ooo #(
         rl_sel_v = 1'b0; rl_sel = 2'd0;
         for (i = 0; i < 4; i = i + 1)
             if (rl_rdy[i] && (rl_rdy & rl_old[i]) == 4'd0) begin rl_sel_v = 1'b1; rl_sel = i; end
-        sel_hit = rl_hit[rl_sel];
-        sel_hd  = rl_hd[rl_sel];
+        sel_hit = rl_fh_q[rl_sel] && !(rl_op[rl_sel] == OP_ST || rl_op[rl_sel] == OP_STR);
+        sel_hd  = rob_st_data[rl_fi_q[rl_sel]];
     end
 
     wire alu_issue = ra_sel_v && (!alu_o_v || g_alu) && !rec;
@@ -444,7 +449,7 @@ module processor_ooo #(
             fq_h <= 2'd0; fq_t <= 2'd0; fq_n <= 3'd0;
             stop_fetch <= 1'b0; halted_r <= 1'b0; aflags <= 5'b00000;
             head <= {TW{1'b0}}; tail <= {TW{1'b0}}; count <= {(TW+1){1'b0}};
-            alu_o_v <= 1'b0; ls_o_v <= 1'b0; ls_m_v <= 1'b0;
+            alu_o_v <= 1'b0; ls_o_v <= 1'b0; ls_m_v <= 1'b0; rl_go_q <= 4'd0;
             for (i = 0; i < PN; i = i + 1) begin pht_b[i] <= 2'b10; pht_g[i] <= 2'b10; pht_c[i] <= 2'b01; end
             for (i = 0; i < 5; i = i + 1) begin rat_busy[i] <= 1'b0; rat_tag[i] <= {TW{1'b0}}; end
             for (i = 0; i < 4; i = i + 1) begin ra_busy[i] <= 1'b0; rl_busy[i] <= 1'b0; end
@@ -455,6 +460,9 @@ module processor_ooo #(
                 rob_fused[i] <= 1'b0;
             end
         end else if (en && !halted_r) begin
+            rl_go_q <= flush ? 4'd0 : rl_ok;
+            rl_fh_q <= rl_hit;
+            for (i = 0; i < 4; i = i + 1) rl_fi_q[i] <= rl_fi[i];
             // -------------------- commit --------------------
             if (c_fire) begin
                 if (rob_wr_flg[head]) aflags <= rob_flg[head];
