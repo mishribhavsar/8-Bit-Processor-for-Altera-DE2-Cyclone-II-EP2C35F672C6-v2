@@ -4,11 +4,11 @@
 //     (static BTFN, bimodal, gshare or a McFarling tournament of the two)
 //   - RAT renames R0-R3 and FLAGS (flags renamed like a 5th register)
 //   - a flag-setting ALU op followed by BEQ/BNE is fused into one ROB entry
-//   - RS_ALU (4) -> ALU, RS_MD (2) -> MUL/DIV, RS_LS (4) -> load/store
+//   - RS_ALU (4) -> ALU, RS_MD (2) -> MUL/DIV, RS_LS (4) -> 2-stage load/store unit
 //   - one CDB per cycle, oldest result first; in-order commit
 //   - mispredict recovery at execute from per-branch RAT checkpoints
 //   - stores write memory at commit; a load checks the addresses of older
-//     stores and takes forwarded data from the youngest matching one
+//     stores and takes forwarded data from a matching one
 module processor_ooo #(
     parameter PROGRAM_FILE = "../mem/program.hex",
     // 1: FLAGS is renamed like a register.
@@ -19,6 +19,7 @@ module processor_ooo #(
     parameter BPRED        = 3,   // 0: static BTFN, 1: bimodal, 2: gshare, 3: tournament (bimodal + gshare + chooser)
     parameter EARLY        = 1,   // 1: recover when the branch executes, 0: when it commits
     parameter MEMDEP       = 1,   // 1: store-address check + forwarding, 0: loads wait for older stores to commit
+    parameter LSPIPE       = 1,   // 1: load/store unit takes two stages (select + address, then RAM read)
     parameter PB           = 6,   // each predictor table: 2^PB two-bit counters
     parameter GH           = 6    // global history bits (2 <= GH <= PB)
 ) (
@@ -128,6 +129,7 @@ module processor_ooo #(
     wire        d_br     = d_is_br | d_fuse;               // the entry resolves a branch
     wire [15:0] d_bi     = d_fuse ? fb_next : fb_instr;     // that branch
     wire [7:0]  d_bpc    = d_fuse ? fb_pc + 8'd1 : fb_pc;
+    wire        d_pred   = d_fuse ? fq_pr[fq_h1] : fq_pr[fq_h];
 
     // ======================= ROB ============================================
     reg         rob_ready   [0:ROB-1];
@@ -166,6 +168,12 @@ module processor_ooo #(
     reg         ra_br   [0:3];  reg [7:0] ra_bv  [0:3];  reg [TW-1:0] ra_bq [0:3];
     reg         ra_fr   [0:3];  reg [4:0] ra_fv  [0:3];  reg [TW-1:0] ra_fq [0:3];
     reg         ra_fu   [0:3];  reg       ra_fe  [0:3];  // fused, fused branch is BEQ
+    reg         ra_pr   [0:3];  reg [7:0] ra_rp  [0:3];  // predicted taken, pc to resume at if wrong
+    // age matrices: bit j of xx_old[i] = entry j is older than entry i
+    // (Sassone et al., ISCA 2007) -> oldest-ready pick without age compares
+    reg  [3:0]  ra_old  [0:3];
+    reg  [1:0]  rm_old  [0:1];
+    reg  [3:0]  rl_old  [0:3];
 
     reg         rm_busy [0:1];  reg [TW-1:0] rm_tag [0:1];  reg [4:0] rm_op [0:1];
     reg         rm_ar   [0:1];  reg [7:0] rm_av  [0:1];  reg [TW-1:0] rm_aq [0:1];
@@ -179,8 +187,11 @@ module processor_ooo #(
     // ======================= functional-unit output registers ===============
     reg         alu_o_v;  reg [TW-1:0] alu_o_tag;  reg [7:0] alu_o_val;
     reg  [4:0]  alu_o_flg; reg alu_o_taken;
+    reg         alu_o_br;  reg alu_o_pr;  reg [7:0] alu_o_rp;   // branch, its prediction, correct pc if wrong
     reg         ls_o_v;   reg [TW-1:0] ls_o_tag;   reg [7:0] ls_o_val;
     reg  [7:0]  ls_o_addr; reg [7:0] ls_o_data;
+    reg         ls_m_v;   reg [TW-1:0] ls_m_tag;   reg [7:0] ls_m_addr, ls_m_data, ls_m_hd;
+    reg         ls_m_hit;                           // LSPIPE: between address and RAM read
 
     wire          md_busy, md_done;
     wire [7:0]    md_y;
@@ -274,11 +285,12 @@ module processor_ooo #(
     reg [5*TW-1:0] nx_tag;
     always @(*) begin
         for (r = 0; r < 5; r = r + 1) begin
-            nx_busy[r] = rat_busy[r];
-            nx_tag[r*TW +: TW] = rat_tag[r];
+            if ((r < 4 && d_reg_write && d_rd == r) || (r == 4 && d_flag_write)) begin
+                nx_busy[r] = 1'b1; nx_tag[r*TW +: TW] = tail;
+            end else begin
+                nx_busy[r] = rat_busy[r]; nx_tag[r*TW +: TW] = rat_tag[r];
+            end
         end
-        if (d_reg_write)  begin nx_busy[d_rd] = 1'b1; nx_tag[d_rd*TW +: TW] = tail; end
-        if (d_flag_write) begin nx_busy[4]    = 1'b1; nx_tag[4*TW +: TW]    = tail; end
     end
 
     // ======================= free RS slots ==================================
@@ -298,7 +310,7 @@ module processor_ooo #(
     wire          c_ok      = (count != 0) && rob_ready[head] && !halted_r;
     assign        c_fire    = en & c_ok;
     wire          c_mispred = rob_br[head] && (rob_taken[head] != rob_pred[head]);
-    wire          flush     = c_fire & c_mispred;            // only when EARLY = 0
+    wire          flush     = (EARLY == 0) && c_fire && c_mispred;
     wire [7:0]    c_target  = rob_taken[head] ? rob_bi[head][7:0] : rob_bpc[head] + 8'd1;
     wire [PB-1:0] c_ib      = rob_bpc[head][PB-1:0];
     wire [PB-1:0] c_ig      = gidx(rob_bpc[head], rob_gh[head]);
@@ -308,10 +320,10 @@ module processor_ooo #(
     wire [TW-1:0] head_n    = head + {{(TW-1){1'b0}}, c_fire};
 
     // ======================= recovery at execute ============================
-    wire          er        = (EARLY != 0) && cdb_v && rob_br[cdb_tag] &&
-                              (cdb_taken != rob_pred[cdb_tag]) && !flush;
-    wire [TW-1:0] er_age    = age(cdb_tag, head);
-    wire [7:0]    er_target = cdb_taken ? rob_bi[cdb_tag][7:0] : rob_bpc[cdb_tag] + 8'd1;
+    // starts as soon as the ALU output register holds a mispredicted branch
+    wire          er        = (EARLY != 0) && alu_o_v && alu_o_br && (alu_o_taken != alu_o_pr) && !flush;
+    wire [TW-1:0] er_tag    = alu_o_tag;
+    wire [TW-1:0] er_age    = age(er_tag, head);
     wire          rec       = flush | er;
     wire          md_kill   = er && (age(md_tag, head) > er_age);
 
@@ -320,8 +332,8 @@ module processor_ooo #(
     reg [TW-1:0]   ck_t;
     always @(*) begin
         for (r = 0; r < 5; r = r + 1) begin
-            ck_t = ck_tag[cdb_tag][r*TW +: TW];
-            rs_busy[r] = ck_busy[cdb_tag][r] && (age(ck_t, head_n) <= age(cdb_tag, head_n));
+            ck_t = ck_tag[er_tag][r*TW +: TW];
+            rs_busy[r] = ck_busy[er_tag][r] && (age(ck_t, head_n) <= age(er_tag, head_n));
         end
     end
 
@@ -335,53 +347,62 @@ module processor_ooo #(
     reg          ra_sel_v, rm_sel_v, rl_sel_v;
     reg [1:0]    ra_sel, rl_sel;
     reg          rm_sel;
-    reg [TW-1:0] best, ix;
-    reg          l_st, l_unk, l_hit, l_hrdy, l_ok, sel_hit;
-    reg [7:0]    l_a, l_hd, sel_hd;
+    reg [3:0]    ra_rdy, rl_rdy, rl_hit, ra_bsy, rl_bsy;
+    reg [1:0]    rm_rdy, rm_bsy;
+    reg [7:0]    rl_hd [0:3];
+    reg [TW-1:0] la;
+    reg          l_st, l_unk, l_two, l_h, l_hrdy, o, sel_hit;
+    reg [7:0]    l_a, l_d, sel_hd;
     integer      e;
 
     always @(*) begin
-        ra_sel_v = 1'b0; ra_sel = 2'd0; best = {TW{1'b1}};
-        for (i = 0; i < 4; i = i + 1)
-            if (ra_busy[i] && ra_ar[i] && ra_br[i] && ra_fr[i] &&
-                (!ra_sel_v || age(ra_tag[i], head) < best)) begin
-                ra_sel_v = 1'b1; ra_sel = i; best = age(ra_tag[i], head);
-            end
-        rm_sel_v = 1'b0; rm_sel = 1'b0; best = {TW{1'b1}};
-        for (i = 0; i < 2; i = i + 1)
-            if (rm_busy[i] && rm_ar[i] && rm_br[i] &&
-                (!rm_sel_v || age(rm_tag[i], head) < best)) begin
-                rm_sel_v = 1'b1; rm_sel = i; best = age(rm_tag[i], head);
-            end
-        rl_sel_v = 1'b0; rl_sel = 2'd0; best = {TW{1'b1}}; sel_hit = 1'b0; sel_hd = 8'd0;
         for (i = 0; i < 4; i = i + 1) begin
+            ra_bsy[i] = ra_busy[i];
+            rl_bsy[i] = rl_busy[i];
+            ra_rdy[i] = ra_busy[i] && ra_ar[i] && ra_br[i] && ra_fr[i];
             l_st = (rl_op[i] == OP_ST) || (rl_op[i] == OP_STR);
             l_a  = (rl_op[i] == OP_LDR || rl_op[i] == OP_STR) ? rl_bv[i] : rl_imm[i];
-            // scan older stores, oldest first: the youngest match wins, and an
-            // unknown store address only blocks if it is younger than that match
-            l_unk = 1'b0; l_hit = 1'b0; l_hrdy = 1'b0; l_hd = 8'd0;
-            for (e = 0; e < ROB - 1; e = e + 1) begin
-                ix = head + e;
-                if (e < age(rl_tag[i], head) && rob_store[ix]) begin
-                    if (MEMDEP == 0 || !rob_sa_v[ix])
-                        l_unk = 1'b1;
-                    else if (rob_st_addr[ix] == l_a && l_a != 8'hFF) begin
-                        l_unk = 1'b0; l_hit = 1'b1; l_hrdy = rob_ready[ix]; l_hd = rob_st_data[ix];
-                    end
+            la   = age(rl_tag[i], head);
+            // every ROB slot is checked in parallel: an older store with an
+            // unknown address blocks the load; one older store to the same
+            // address forwards its data (when ready); two of them block
+            l_unk = 1'b0; l_h = 1'b0; l_two = 1'b0; l_hrdy = 1'b0; l_d = 8'd0;
+            for (e = 0; e < ROB; e = e + 1) begin
+                o = rob_store[e] && (age(e, head) < la);
+                if (o && (MEMDEP == 0 || !rob_sa_v[e]))
+                    l_unk = 1'b1;
+                else if (o && rob_st_addr[e] == l_a && l_a != 8'hFF) begin
+                    l_two = l_h; l_h = 1'b1;
+                    l_hrdy = rob_ready[e]; l_d = rob_st_data[e];
                 end
             end
-            l_ok = l_st || (!l_unk && !(l_hit && !l_hrdy));
-            if (rl_busy[i] && rl_ar[i] && rl_br[i] && l_ok &&
-                (!rl_sel_v || age(rl_tag[i], head) < best)) begin
-                rl_sel_v = 1'b1; rl_sel = i; best = age(rl_tag[i], head);
-                sel_hit = l_hit && !l_st; sel_hd = l_hd;
-            end
+            rl_rdy[i] = rl_busy[i] && rl_ar[i] && rl_br[i] &&
+                        (l_st || !(l_unk || l_two || (l_h && !l_hrdy)));
+            rl_hit[i] = l_h && !l_st;
+            rl_hd[i]  = l_d;
         end
+        for (i = 0; i < 2; i = i + 1) begin
+            rm_bsy[i] = rm_busy[i];
+            rm_rdy[i] = rm_busy[i] && rm_ar[i] && rm_br[i];
+        end
+        // pick the ready entry with no older ready entry
+        ra_sel_v = 1'b0; ra_sel = 2'd0;
+        for (i = 0; i < 4; i = i + 1)
+            if (ra_rdy[i] && (ra_rdy & ra_old[i]) == 4'd0) begin ra_sel_v = 1'b1; ra_sel = i; end
+        rm_sel_v = 1'b0; rm_sel = 1'b0;
+        for (i = 0; i < 2; i = i + 1)
+            if (rm_rdy[i] && (rm_rdy & rm_old[i]) == 2'd0) begin rm_sel_v = 1'b1; rm_sel = i; end
+        rl_sel_v = 1'b0; rl_sel = 2'd0;
+        for (i = 0; i < 4; i = i + 1)
+            if (rl_rdy[i] && (rl_rdy & rl_old[i]) == 4'd0) begin rl_sel_v = 1'b1; rl_sel = i; end
+        sel_hit = rl_hit[rl_sel];
+        sel_hd  = rl_hd[rl_sel];
     end
 
     wire alu_issue = ra_sel_v && (!alu_o_v || g_alu) && !rec;
     wire md_issue  = rm_sel_v && !md_busy && !rec;
-    wire ls_issue  = rl_sel_v && (!ls_o_v || g_ls) && !rec;
+    wire ls_m_go   = (LSPIPE != 0) && ls_m_v && (!ls_o_v || g_ls) && !rec;
+    wire ls_issue  = rl_sel_v && !rec && ((LSPIPE != 0) ? (!ls_m_v || ls_m_go) : (!ls_o_v || g_ls));
 
     // ---- ALU unit ----
     wire [4:0] x_op = ra_op[ra_sel];
@@ -391,6 +412,7 @@ module processor_ooo #(
         .a(ra_av[ra_sel]), .b(ra_bv[ra_sel]), .op(x_op[3:0]), .result(x_y),
         .zf(x_zf), .pf(x_pf), .cf(x_cf), .of(x_of), .af(x_af)
     );
+    wire x_br    = ra_fu[ra_sel] || (x_op == OP_BEQ) || (x_op == OP_BNE);
     wire x_taken = ra_fu[ra_sel] ? (ra_fe[ra_sel] ? x_zf : ~x_zf)
                                  : ((x_op == OP_BEQ) ? ra_fv[ra_sel][0] : ~ra_fv[ra_sel][0]);
 
@@ -411,7 +433,7 @@ module processor_ooo #(
     data_mem DMEM_inst (
         .clk(clk), .rst(rst), .we(c_fire & rob_store[head]),
         .waddr(rob_st_addr[head]), .wdata(rob_st_data[head]),
-        .raddr(l_addr), .rdata(l_rdata),
+        .raddr((LSPIPE != 0) ? ls_m_addr : l_addr), .rdata(l_rdata),
         .io_in(io_in), .io_out(io_out)
     );
 
@@ -422,7 +444,7 @@ module processor_ooo #(
             fq_h <= 2'd0; fq_t <= 2'd0; fq_n <= 3'd0;
             stop_fetch <= 1'b0; halted_r <= 1'b0; aflags <= 5'b00000;
             head <= {TW{1'b0}}; tail <= {TW{1'b0}}; count <= {(TW+1){1'b0}};
-            alu_o_v <= 1'b0; ls_o_v <= 1'b0;
+            alu_o_v <= 1'b0; ls_o_v <= 1'b0; ls_m_v <= 1'b0;
             for (i = 0; i < PN; i = i + 1) begin pht_b[i] <= 2'b10; pht_g[i] <= 2'b10; pht_c[i] <= 2'b01; end
             for (i = 0; i < 5; i = i + 1) begin rat_busy[i] <= 1'b0; rat_tag[i] <= {TW{1'b0}}; end
             for (i = 0; i < 4; i = i + 1) begin ra_busy[i] <= 1'b0; rl_busy[i] <= 1'b0; end
@@ -460,7 +482,7 @@ module processor_ooo #(
                 for (i = 0; i < 5; i = i + 1) rat_busy[i] <= 1'b0;
                 for (i = 0; i < 4; i = i + 1) begin ra_busy[i] <= 1'b0; rl_busy[i] <= 1'b0; end
                 for (i = 0; i < 2; i = i + 1) rm_busy[i] <= 1'b0;
-                alu_o_v <= 1'b0; ls_o_v <= 1'b0;
+                alu_o_v <= 1'b0; ls_o_v <= 1'b0; ls_m_v <= 1'b0;
                 fq_h <= 2'd0; fq_t <= 2'd0; fq_n <= 3'd0; stop_fetch <= 1'b0;
                 ghr <= {rob_gh[head][GH-2:0], rob_taken[head]};
                 pc <= c_target;
@@ -497,11 +519,27 @@ module processor_ooo #(
                     alu_o_v <= 1'b1; alu_o_tag <= ra_tag[ra_sel];
                     alu_o_val <= x_y; alu_o_flg <= {x_af, x_of, x_cf, x_pf, x_zf};
                     alu_o_taken <= x_taken;
+                    alu_o_br <= x_br; alu_o_pr <= ra_pr[ra_sel];
+                    alu_o_rp <= ra_rp[ra_sel];
                 end else if (g_alu)
                     alu_o_v <= 1'b0;
                 if (md_issue)
                     rm_busy[rm_sel] <= 1'b0;
-                if (ls_issue) begin
+                if (LSPIPE != 0) begin
+                    if (ls_issue) begin
+                        rl_busy[rl_sel] <= 1'b0;
+                        ls_m_v <= 1'b1; ls_m_tag <= rl_tag[rl_sel];
+                        ls_m_addr <= l_addr; ls_m_data <= rl_av[rl_sel];
+                        ls_m_hit <= sel_hit; ls_m_hd <= sel_hd;
+                    end else if (ls_m_go)
+                        ls_m_v <= 1'b0;
+                    if (ls_m_go) begin
+                        ls_o_v <= 1'b1; ls_o_tag <= ls_m_tag;
+                        ls_o_val <= ls_m_hit ? ls_m_hd : l_rdata;
+                        ls_o_addr <= ls_m_addr; ls_o_data <= ls_m_data;
+                    end else if (g_ls)
+                        ls_o_v <= 1'b0;
+                end else if (ls_issue) begin
                     rl_busy[rl_sel] <= 1'b0;
                     ls_o_v <= 1'b1; ls_o_tag <= rl_tag[rl_sel];
                     ls_o_val <= sel_hit ? sel_hd : l_rdata;
@@ -526,7 +564,7 @@ module processor_ooo #(
                     rob_sa_v[tail]    <= (d_op == OP_ST) || (d_op == OP_STR && sb_r);
                     rob_st_addr[tail] <= (d_op == OP_ST) ? d_imm : sb_v;
                     rob_br[tail]      <= d_br;
-                    rob_pred[tail]    <= d_fuse ? fq_pr[fq_h1] : fq_pr[fq_h];
+                    rob_pred[tail]    <= d_pred;
                     rob_halt[tail]    <= d_halt;
                     ck_busy[tail]     <= nx_busy;
                     ck_tag[tail]      <= nx_tag;
@@ -535,12 +573,22 @@ module processor_ooo #(
                     if (d_flag_write) begin rat_busy[4]    <= 1'b1; rat_tag[4]    <= tail; end
                     if (d_halt) stop_fetch <= 1'b1;
 
+                    if (d_is_alu)
+                        for (i = 0; i < 4; i = i + 1)
+                            ra_old[i] <= (i == ra_free) ? ra_bsy : (ra_old[i] & ~(4'b0001 << ra_free));
+                    if (d_is_md)
+                        for (i = 0; i < 2; i = i + 1)
+                            rm_old[i] <= (i == rm_free) ? rm_bsy : (rm_old[i] & ~(2'b01 << rm_free));
+                    if (d_is_ls)
+                        for (i = 0; i < 4; i = i + 1)
+                            rl_old[i] <= (i == rl_free) ? rl_bsy : (rl_old[i] & ~(4'b0001 << rl_free));
                     if (d_is_alu) begin
                         ra_busy[ra_free] <= 1'b1; ra_tag[ra_free] <= tail; ra_op[ra_free] <= d_op;
                         ra_ar[ra_free] <= sa_r; ra_av[ra_free] <= sa_v; ra_aq[ra_free] <= sa_q;
                         ra_br[ra_free] <= sb_r; ra_bv[ra_free] <= sb_v; ra_bq[ra_free] <= sb_q;
                         ra_fr[ra_free] <= sf_r; ra_fv[ra_free] <= sf_v; ra_fq[ra_free] <= sf_q;
                         ra_fu[ra_free] <= d_fuse; ra_fe[ra_free] <= (fb_next[15:11] == OP_BEQ);
+                        ra_pr[ra_free] <= d_pred; ra_rp[ra_free] <= d_pred ? d_bpc + 8'd1 : d_bi[7:0];
                     end
                     if (d_is_md) begin
                         rm_busy[rm_free] <= 1'b1; rm_tag[rm_free] <= tail; rm_op[rm_free] <= d_op;
@@ -578,9 +626,10 @@ module processor_ooo #(
 
                 // -------------------- recovery at execute --------------------
                 if (er) begin
-                    tail  <= cdb_tag + {{(TW-1){1'b0}}, 1'b1};
+                    tail  <= er_tag + {{(TW-1){1'b0}}, 1'b1};
                     count <= {1'b0, er_age} + {{TW{1'b0}}, 1'b1} - {{TW{1'b0}}, c_fire};
-                    rob_pred[cdb_tag] <= cdb_taken;
+                    rob_pred[er_tag] <= alu_o_taken;
+                    alu_o_pr <= alu_o_taken;                  // recover only once
                     for (i = 0; i < 4; i = i + 1) begin
                         if (age(ra_tag[i], head) > er_age) ra_busy[i] <= 1'b0;
                         if (age(rl_tag[i], head) > er_age) rl_busy[i] <= 1'b0;
@@ -588,13 +637,14 @@ module processor_ooo #(
                     for (i = 0; i < 2; i = i + 1)
                         if (age(rm_tag[i], head) > er_age) rm_busy[i] <= 1'b0;
                     if (ls_o_v && age(ls_o_tag, head) > er_age) ls_o_v <= 1'b0;
+                    if (ls_m_v && age(ls_m_tag, head) > er_age) ls_m_v <= 1'b0;
                     for (i = 0; i < 5; i = i + 1) begin
                         rat_busy[i] <= rs_busy[i];
-                        rat_tag[i]  <= ck_tag[cdb_tag][i*TW +: TW];
+                        rat_tag[i]  <= ck_tag[er_tag][i*TW +: TW];
                     end
                     fq_h <= 2'd0; fq_t <= 2'd0; fq_n <= 3'd0; stop_fetch <= 1'b0;
-                    ghr <= {rob_gh[cdb_tag][GH-2:0], cdb_taken};
-                    pc  <= er_target;
+                    ghr <= {rob_gh[er_tag][GH-2:0], alu_o_taken};
+                    pc  <= alu_o_rp;
                 end
             end
         end
