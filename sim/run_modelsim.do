@@ -10,7 +10,7 @@ if {[file exists work]} { vdel -lib work -all }
 vlib work
 set RTL {../rtl/ALU.v ../rtl/pc.v ../rtl/muldiv.v ../rtl/Controlunit.v ../rtl/Register.v ../rtl/memory.v
          ../rtl/data_mem.v ../rtl/processor.v ../rtl/processor_pipe.v ../rtl/processor_ooo.v}
-# all out-of-order configurations and the v3 baseline: run_bench.sh / run_matrix.sh (Icarus)
+# all out-of-order configurations and the v1 baseline: run_bench.sh / run_matrix.sh (Icarus)
 
 # 1) exhaustive ALU check (~1M vectors)
 vlog -work work +incdir+../tb ../rtl/ALU.v ../tb/tb_alu.v

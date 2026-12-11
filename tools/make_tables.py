@@ -33,44 +33,44 @@ instr = lambda b: rows["full"][b]["instr"]
 import sys
 if "--values" in sys.argv:
     sc = [pipe(b) / cyc("full", b) for b in BENCH]
-    s3 = [pipe(b) / cyc("v3", b) for b in BENCH]
+    s3 = [pipe(b) / cyc("v1", b) for b in BENCH]
     t4 = [x * fmax["full"] / fmax["pipe"] for x in sc]
-    t3 = [x * fmax["v3"] / fmax["pipe"] for x in s3]
+    t3 = [x * fmax["v1"] / fmax["pipe"] for x in s3]
     f1 = [float(r["fmax_mhz"]) for r in csv.DictReader(open("synth/fmax.csv")) if r["config"] == "full" and r["seed"] == "1"]
-    print(f"F_V3={fmax['v3']:.1f} F_PIPE={fmax['pipe']:.1f} F_V4={fmax['full']:.1f} F_FIRST=31.0 F_V4_S1={f1[0]:.1f}")
-    print(f"V3_CYC={gmean(s3):.2f} V4_CYC={gmean(sc):.2f} V3_TIME={gmean(t3):.2f} V4_TIME={gmean(t4):.2f}")
-    print(f"V3_WINS={sum(x > 1 for x in t3)} V4_WINS={sum(x > 1 for x in t4)} CLK_GAP={round(100 * (1 - fmax['full'] / fmax['pipe']))}")
+    print(f"F_V1={fmax['v1']:.1f} F_PIPE={fmax['pipe']:.1f} F_V4={fmax['full']:.1f} F_FIRST=31.0 F_V4_S1={f1[0]:.1f}")
+    print(f"V1_CYC={gmean(s3):.2f} V4_CYC={gmean(sc):.2f} V1_TIME={gmean(t3):.2f} V4_TIME={gmean(t4):.2f}")
+    print(f"V1_WINS={sum(x > 1 for x in t3)} V4_WINS={sum(x > 1 for x in t4)} CLK_GAP={round(100 * (1 - fmax['full'] / fmax['pipe']))}")
     sys.exit()
 
 print("### per benchmark\n")
-print("| Benchmark | Instructions | Pipeline cycles | v3 cycles | v4 cycles | v4 IPC | v4 vs pipeline: cycles | v4 vs pipeline: run time |")
+print("| Benchmark | Instructions | Pipeline cycles | v1 cycles | v2 cycles | v2 IPC | v2 vs pipeline: cycles | v2 vs pipeline: run time |")
 print("|---|---|---|---|---|---|---|---|")
 sp_c, sp_t, sp_c3, sp_t3 = [], [], [], []
 for b in BENCH:
     c = pipe(b) / cyc("full", b)
     t = c * fmax["full"] / fmax["pipe"]
     sp_c.append(c); sp_t.append(t)
-    sp_c3.append(pipe(b) / cyc("v3", b)); sp_t3.append(sp_c3[-1] * fmax["v3"] / fmax["pipe"])
-    print(f"| `{b}` | {instr(b)} | {pipe(b)} | {cyc('v3', b)} | {cyc('full', b)} | {instr(b) / cyc('full', b):.2f} | {c:.2f}x | {t:.2f}x |")
+    sp_c3.append(pipe(b) / cyc("v1", b)); sp_t3.append(sp_c3[-1] * fmax["v1"] / fmax["pipe"])
+    print(f"| `{b}` | {instr(b)} | {pipe(b)} | {cyc('v1', b)} | {cyc('full', b)} | {instr(b) / cyc('full', b):.2f} | {c:.2f}x | {t:.2f}x |")
 print(f"| geomean | | | | | | {gmean(sp_c):.2f}x | {gmean(sp_t):.2f}x |")
-print(f"\nv3 vs pipeline: cycles geomean {gmean(sp_c3):.2f}x (min {min(sp_c3):.2f}, max {max(sp_c3):.2f}), "
+print(f"\nv1 vs pipeline: cycles geomean {gmean(sp_c3):.2f}x (min {min(sp_c3):.2f}, max {max(sp_c3):.2f}), "
       f"run time geomean {gmean(sp_t3):.2f}x (min {min(sp_t3):.2f}, max {max(sp_t3):.2f})")
-print(f"v4 vs pipeline: cycles min {min(sp_c):.2f} max {max(sp_c):.2f}; run time min {min(sp_t):.2f} max {max(sp_t):.2f}; "
+print(f"v2 vs pipeline: cycles min {min(sp_c):.2f} max {max(sp_c):.2f}; run time min {min(sp_t):.2f} max {max(sp_t):.2f}; "
       f"faster in run time on {sum(t > 1 for t in sp_t)} of 8")
-print(f"v4 vs v3: cycles geomean {gmean([cyc('v3', b) / cyc('full', b) for b in BENCH]):.2f}x, "
-      f"run time geomean {gmean([cyc('v3', b) / fmax['v3'] / (cyc('full', b) / fmax['full']) for b in BENCH]):.2f}x")
+print(f"v2 vs v1: cycles geomean {gmean([cyc('v1', b) / cyc('full', b) for b in BENCH]):.2f}x, "
+      f"run time geomean {gmean([cyc('v1', b) / fmax['v1'] / (cyc('full', b) / fmax['full']) for b in BENCH]):.2f}x")
 
 print("\n### cores\n")
 print("| Core | LUT4 | FF | Fmax (MHz) | seeds |")
 print("|---|---|---|---|---|")
-for c, name in [("single", "single-cycle"), ("pipe", "3-stage pipeline"), ("v3", "out-of-order v3"), ("full", "out-of-order v4")]:
+for c, name in [("single", "single-cycle"), ("pipe", "3-stage pipeline"), ("v1", "out-of-order v1"), ("full", "out-of-order v2")]:
     a = area.get(c, {})
     print(f"| {name} | {a.get('lut4', '?')} | {a.get('ff', '?')} | {fmax.get(c, float('nan')):.1f} | {len(fl.get(c, []))} |")
 
 print("\n### ablation\n")
-print("| Configuration | Cycles vs v4 (geomean) | LUT4 | FF | Fmax (MHz, median of 3 seeds) |")
+print("| Configuration | Cycles vs v2 (geomean) | LUT4 | FF | Fmax (MHz, median of 3 seeds) |")
 print("|---|---|---|---|---|")
-for c, name in [("full", "v4 (all on)"), ("no_flagren", "no flag renaming"), ("no_fuse", "no fusion"),
+for c, name in [("full", "v2 (all on)"), ("no_flagren", "no flag renaming"), ("no_fuse", "no fusion"),
                 ("btfn", "static BTFN"), ("bimodal", "bimodal only"), ("gshare", "gshare only"),
                 ("no_early", "recover at commit"), ("no_memdep", "loads wait for older stores"),
                 ("no_lspipe", "1-stage load/store unit"), ("rob4", "ROB 4"), ("rob16", "ROB 16"), ("rob32", "ROB 32")]:

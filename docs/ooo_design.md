@@ -1,6 +1,6 @@
 # Out-of-Order Core: How It Works
 
-This explains `rtl/processor_ooo.v` (v4) from the ground up and walks through a real simulation trace. Everything here comes from the RTL and from `tb/tb_trace_ooo.v`, so you can rerun it and see the same thing. The v3 core is kept unchanged in `rtl/v3/` as the baseline.
+This explains `rtl/processor_ooo.v` (v2) from the ground up and walks through a real simulation trace. Everything here comes from the RTL and from `tb/tb_trace_ooo.v`, so you can rerun it and see the same thing. The v1 core is kept unchanged in `rtl/v1/` as the baseline.
 
 ## 1. Why out-of-order at all
 
@@ -8,14 +8,14 @@ The MUL/DIV unit takes 9 cycles. In the 3-stage pipeline, a `MUL` sits in EX for
 
 An out-of-order core lets independent instructions go ahead while the multiply runs. It still updates registers and memory in program order, so software can't tell the difference.
 
-v3 showed this works on multiply-bound loops. On branchy and memory-heavy code it lost to the in-order pipeline, both in cycles and, because its clock was much slower, in run time. v4 is about closing that gap.
+v1 showed this works on multiply-bound loops. On branchy and memory-heavy code it lost to the in-order pipeline, both in cycles and, because its clock was much slower, in run time. v2 is about closing that gap.
 
 ## 2. The parts
 
 | Structure | Size | Job |
 |---|---|---|
 | Fetch | 2 instructions / cycle | reads the ROM at `pc` and `pc + 1`, predicts JMP and BEQ/BNE, writes a 4-entry fetch queue |
-| Branch predictor | 3 tables x 64 x 2-bit | bimodal, gshare and a chooser (McFarling tournament) |
+| Branch predictor | 3 tables x 64 x 2-bit | bimodal, gshare and a chooser (tournament) |
 | RAT | 5 entries: R0-R3 and FLAGS | "the latest value of this register comes from ROB entry *t*", or "the register file is up to date" |
 | ROB | 8 entries (parameter), circular | every in-flight entry in program order and holds results until commit |
 | RAT checkpoints | 1 per ROB entry | the RAT as it was right after a branch dispatched |
@@ -28,7 +28,7 @@ v3 showed this works on multiply-bound loops. On branchy and memory-heavy code i
 
 Each reservation-station entry stores, for each source operand, either the value or the ROB tag it is waiting for. Unfused branches have a third operand: FLAGS.
 
-Every v4 feature is a parameter, so each one can be switched off and measured:
+Every v2 feature is a parameter, so each one can be switched off and measured:
 
 | Parameter | Default | Meaning |
 |---|---|---|
@@ -71,23 +71,23 @@ Every ALU instruction in this ISA sets all five flags. Without renaming, FLAGS w
 
 With FLAGS in the RAT, every flag-setter produces a new FLAGS version tagged with its ROB entry. A branch depends only on the instruction whose flags it reads, normally the `CMP` just before it.
 
-Measured with everything else in v4 turned on: switching flag renaming off makes the core need 63% more cycles (geomean). It then needs more cycles than the in-order pipeline on 6 of 8 benchmarks. It is still the most important single feature of this core.
+Measured with everything else in v2 turned on: switching flag renaming off makes the core need 63% more cycles (geomean). It then needs more cycles than the in-order pipeline on 6 of 8 benchmarks. It is still the most important single feature of this core.
 
 ## 5. Macro-op fusion
 
-Almost every loop in this ISA ends in `CMP Rx, Ry` + `BNE` or `DEC Rx` + `BNE`. The branch only needs the flags of the instruction right before it. So v4 fuses a flag-setting ALU op (not MUL/DIV) with a directly following `BEQ`/`BNE`:
+Almost every loop in this ISA ends in `CMP Rx, Ry` + `BNE` or `DEC Rx` + `BNE`. The branch only needs the flags of the instruction right before it. So v2 fuses a flag-setting ALU op (not MUL/DIV) with a directly following `BEQ`/`BNE`:
 - One ROB entry and one RS_ALU entry hold both.
 - The ALU computes the result and flags. The branch direction comes from that ZF in the same cycle.
 - The fused branch needs no FLAGS operand, so it never waits on the flags rename.
 - At commit the entry retires two instructions.
 
-Dispatch and commit are one entry per cycle, so fusion is the only way this core gets past one instruction per cycle. `alu_loop` reaches IPC 1.21 and `pattern` 1.33. Turning fusion off costs 14% more cycles (geomean). Intel cores have fused CMP/TEST with Jcc since Core 2. Celio et al. (2016) argue for the same idea on RISC-V.
+Dispatch and commit are one entry per cycle, so fusion is the only way this core gets past one instruction per cycle. `alu_loop` reaches IPC 1.21 and `pattern` 1.33. Turning fusion off costs 14% more cycles (geomean).
 
 ## 6. Branch prediction and recovery
 
-Prediction at fetch. v3 predicted at dispatch with static BTFN, so every taken branch cost one bubble. v4 predicts in the fetch cycle, so a correctly predicted taken branch costs nothing.
+Prediction at fetch. v1 predicted at dispatch with static BTFN, so every taken branch cost one bubble. v2 predicts in the fetch cycle, so a correctly predicted taken branch costs nothing.
 
-The predictor. Static BTFN is wrong on forward branches that are usually taken. A bimodal table (one 2-bit counter per branch) learns each branch's bias. gshare (McFarling 1993) indexes its table with `pc XOR global history` so it can learn patterns. All of them were measured.
+The predictor. Static BTFN is wrong on forward branches that are usually taken. A bimodal table (one 2-bit counter per branch) learns each branch's bias. gshare indexes its table with `pc XOR global history` so it can learn patterns. All of them were measured.
 
 | Predictor | `sort` mispredicts | `count_gt` | `pattern` |
 |---|---|---|---|
@@ -96,11 +96,11 @@ The predictor. Static BTFN is wrong on forward branches that are usually taken. 
 | gshare | 88 | 35 | 4 |
 | tournament (default) | 75 | 27 | 4 |
 
-Neither bimodal nor gshare wins everywhere. `sort` and `count_gt` branch on data, where history only adds aliasing. `pattern` has a branch that repeats every 4 iterations, which only history can see. McFarling's tournament keeps both tables plus a chooser that learns, per branch, which one to trust. It is best or within two mispredicts of the best on every benchmark.
+Neither bimodal nor gshare wins everywhere. `sort` and `count_gt` branch on data, where history only adds aliasing. `pattern` has a branch that repeats every 4 iterations, which only history can see. The tournament keeps both tables plus a chooser that learns, per branch, which one to trust. It is best or within two mispredicts of the best on every benchmark.
 
 The history is updated speculatively at fetch. Each branch carries the history it used, so after a mispredict the history is repaired to that value plus the real outcome. The tables are trained at commit, with committed outcomes only.
 
-Recovery at execute. v3 waited until a mispredicted branch reached the ROB head and then flushed everything. v4 recovers as soon as the branch executes, as the MIPS R10000 did:
+Recovery at execute. v1 waited until a mispredicted branch reached the ROB head and then flushed everything. v2 recovers as soon as the branch executes:
 - When a branch dispatches it saves a checkpoint of the RAT.
 - The RS entry also stores the prediction and the pc to resume at if the prediction is wrong. The ALU compares the real direction with the prediction and registers the result, so recovery starts from a flip-flop.
 - Recovery then:
@@ -116,8 +116,8 @@ On these benchmarks the gain is small (1.3% geomean). The ROB has only 8 entries
 
 Stores still write memory only at commit, so branch recovery stays precise. What changed is when a load may go.
 
-- v3 (`MEMDEP = 0`): a load waits until no older store is left in the ROB.
-- v4: a store's address is recorded in its ROB entry as soon as it is known. For `ST` that is at dispatch. For `STR` it is when its address register is ready, even if the data is not. A load then checks every older store, all ROB slots in parallel:
+- v1 (`MEMDEP = 0`): a load waits until no older store is left in the ROB.
+- v2: a store's address is recorded in its ROB entry as soon as it is known. For `ST` that is at dispatch. For `STR` it is when its address register is ready, even if the data is not. A load then checks every older store, all ROB slots in parallel:
   - An older store has an unknown address. The load waits.
   - No older store goes to the same address. The load reads RAM.
   - Exactly one older store goes to the same address. The load takes its data once it is ready (store-to-load forwarding).
@@ -134,7 +134,7 @@ Cycles are only half of performance. A core is only faster if cycles / Fmax goes
 
 | Step | Critical path after the step | Fmax |
 |---|---|---|
-| v4 features, first version | pick oldest load → address mux → 254-byte RAM read → forward mux | 31.0 MHz |
+| v2 features, first version | pick oldest load → address mux → 254-byte RAM read → forward mux | 31.0 MHz |
 | 2-stage load/store unit (`LSPIPE`) | pick load → scan older stores in age order → address | 38.2 MHz |
 | check older stores in parallel, by ROB slot | CDB arbitration → is this a mispredicted branch? → recovery | 44.4 MHz |
 | prediction and resume pc kept in the RS, mispredict registered after the ALU | pick oldest ready ALU op (age compares) → ALU → flags | 46.2 MHz |
@@ -144,7 +144,7 @@ Cycles are only half of performance. A core is only faster if cycles / Fmax goes
 
 Over 3 placement seeds the last step moved the median from 55.5 to 65.8 MHz. The 2-stage load/store unit and the registered store check are the only steps that cost cycles: 2.7% and up to 5% on the memory-heavy kernels. Every other step changed no cycle counts at all.
 
-Age matrix (Sassone et al., ISCA 2007). Each RS entry keeps one bit for every other entry that says "that one is older than me". When an entry dispatches its row is set to the current busy entries. Its bit in every other row is cleared. The oldest ready entry is then the ready entry with no older ready entry. This is one AND-OR instead of subtracting and comparing ROB ages.
+Age matrix. Each RS entry keeps one bit for every other entry that says "that one is older than me". When an entry dispatches its row is set to the current busy entries. Its bit in every other row is cleared. The oldest ready entry is then the ready entry with no older ready entry. This is one AND-OR instead of subtracting and comparing ROB ages.
 
 ## 9. Trace: `mul_loop` with N = 4
 
@@ -206,7 +206,7 @@ What to notice:
 
 Natural next steps:
 - a pipelined multiplier or a second MUL/DIV unit (the top-down chart shows this is now the limit on two benchmarks)
-- speculative loads with a store set predictor (Chrysos and Emer 1998)
+- speculative loads with a store set predictor
 - 2-wide dispatch and commit
 - splitting pick and execute to raise Fmax past the in-order pipeline.
 
@@ -221,15 +221,3 @@ Natural next steps:
 7. What limits `mul_loop`? The single unpipelined MUL/DIV unit: 9 cycles plus the CDB handshake, about 10 cycles per iteration.
 8. Why is the out-of-order core slower than the pipeline on `hist` in run time? `hist` is a chain of read and write operations on the same few bytes. So there is little independent work to reorder. The core needs about as many cycles as the pipeline and its clock on the Lattice FPGA is about 6% slower.
 9. Why is it safe to use last cycle's store check? While a load waits, its check can only change from "wait" to "go" (addresses and data only become known). The exception, a store committing, is harmless: its value is in RAM and still in its ROB entry.
-
-## References
-
-- R. M. Tomasulo, "An Efficient Algorithm for Exploiting Multiple Arithmetic Units," *IBM J. Research and Development*, 1967.
-- J. E. Smith and A. R. Pleszkun, "Implementation of Precise Interrupts in Pipelined Processors," ISCA 1985.
-- S. McFarling, "Combining Branch Predictors," DEC WRL Technical Note TN-36, 1993.
-- K. C. Yeager, "The MIPS R10000 Superscalar Microprocessor," *IEEE Micro*, 1996.
-- G. Z. Chrysos and J. S. Emer, "Memory Dependence Prediction using Store Sets," ISCA 1998.
-- P. G. Sassone, J. Rupley II, E. Brekelbaum, G. H. Loh and B. Black, "Matrix Scheduler Reloaded," ISCA 2007.
-- K. Aasaraai and A. Moshovos, "Towards a Viable Out-of-Order Soft Core: Copy-Free, Checkpointed Register Renaming," FPL 2009.
-- A. Yasin, "A Top-Down Method for Performance Analysis and Counters Architecture," ISPASS 2014.
-- C. Celio, P. Dabbelt, D. A. Patterson and K. Asanović, "The Renewed Case for the Reduced Instruction Set Computer: Avoiding ISA Bloat with Macro-Op Fusion for RISC-V," arXiv:1607.02318, 2016.

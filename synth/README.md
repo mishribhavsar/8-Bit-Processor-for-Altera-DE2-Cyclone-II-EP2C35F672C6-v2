@@ -22,6 +22,6 @@ for s in 1 2 3; do sed "s/\$/|$s/" fmax_configs.txt; done | \
 Place and route takes about 2 minutes per run. Results vary by about ±5% between
 placement seeds, so the README reports the median of 3 seeds.
 
-`fmax.csv` also has `full_a`: the v4 core one step before the final one, when the
+`fmax.csv` also has `full_a`: the v2 core one step before the final one, when the
 load/store unit still used the older-store check of the same cycle
-(commit "v4: timing closure"). It is the baseline for the last timing step.
+(the commit before the registered store check). It is the baseline for the last timing step.

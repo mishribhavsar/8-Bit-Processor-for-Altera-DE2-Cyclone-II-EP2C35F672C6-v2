@@ -1,8 +1,8 @@
-# 8-Bit RISC Processor v2: Single-Cycle, Pipelined and Out-of-Order
+# 8-Bit RISC Processor: Single-Cycle, Pipelined and Out-of-Order (Version 2)
 
 [![verification](https://github.com/mishribhavsar/8-Bit-Processor-for-Altera-DE2-Cyclone-II-EP2C35F672C6-v2/actions/workflows/ci.yml/badge.svg)](https://github.com/mishribhavsar/8-Bit-Processor-for-Altera-DE2-Cyclone-II-EP2C35F672C6-v2/actions/workflows/ci.yml)
 
-This repository continues [8-Bit-Processor-for-Altera-DE2-Cyclone-II-EP2C35F672C6](https://github.com/mishribhavsar/8-Bit-Processor-for-Altera-DE2-Cyclone-II-EP2C35F672C6). The earlier repository stays as it was. This one keeps its full history and adds a new out-of-order core (v4) on top.
+This repository is version 2 of [8-Bit-Processor-for-Altera-DE2-Cyclone-II-EP2C35F672C6](https://github.com/mishribhavsar/8-Bit-Processor-for-Altera-DE2-Cyclone-II-EP2C35F672C6). That repository is version 1 and stays as it was. This one keeps its full history and adds a new out-of-order core. In this README v1 is the out-of-order core from the first repository and v2 is the new one.
 
 The processor is an 8-bit RISC design in Verilog HDL built as three microarchitectures of one ISA. The three cores run side by side on an Altera DE2 board.
 
@@ -10,17 +10,17 @@ The processor is an 8-bit RISC design in Verilog HDL built as three microarchite
 |---|---|---|
 | Single-cycle | `rtl/processor.v` | CPI of 1 with a combinational MUL/DIV |
 | 3-stage pipeline | `rtl/processor_pipe.v` | IF, ID and EX stages with forwarding and branch flush. It stalls on the multi-cycle MUL/DIV unit |
-| Out-of-order v4 | `rtl/processor_ooo.v` | Tomasulo with a reorder buffer and FLAGS renaming. It adds a tournament branch predictor, fusion of compare and branch, branch recovery at execute and store-to-load forwarding |
+| Out-of-order v2 | `rtl/processor_ooo.v` | Tomasulo with a reorder buffer and FLAGS renaming. It adds a tournament branch predictor, fusion of compare and branch, branch recovery at execute and store-to-load forwarding |
 
-The earlier out-of-order core (v3) is kept unchanged in `rtl/v3/` as the baseline.
+The v1 out-of-order core is kept unchanged in `rtl/v1/` as the baseline.
 
 ## Headline result
 
 All numbers come from `tb_bench`. It runs the three cores on the same programs and checks every core against an instruction level reference model. The output port, all four registers and the whole data RAM must match after every run.
 
-Over 8 benchmarks the v4 out-of-order core needs 1.39x fewer cycles than the 3-stage pipeline. The v3 core needed 1.09x fewer. v3 needed more cycles than the pipeline on 4 of the 8 benchmarks and v4 needs fewer on 7 of 8.
+Over 8 benchmarks the v2 out-of-order core needs 1.39x fewer cycles than the 3-stage pipeline. The v1 core needed 1.09x fewer. v1 needed more cycles than the pipeline on 4 of the 8 benchmarks and v2 needs fewer on 7 of 8.
 
-| | v3 | v4 |
+| | v1 | v2 |
 |---|---|---|
 | Cycles vs the pipeline (geomean of 8 benchmarks) | 1.09x fewer | 1.39x fewer |
 | Highest IPC on one benchmark | 0.82 | 1.33 |
@@ -28,16 +28,25 @@ Over 8 benchmarks the v4 out-of-order core needs 1.39x fewer cycles than the 3-s
 
 ![Speed-up over the pipeline](docs/images/speedup.png)
 
-The right side of this figure uses clock speeds from a Lattice FPGA. The section on timing explains where those come from.
-
-## What v4 adds
+## What v2 adds
 
 Each change below is a parameter of the core. So it can be switched off and measured on its own (see the ablation table).
 
-1. Fusion. A loop usually ends with CMP and then BEQ or BNE. v4 merges a flag setting ALU instruction and the branch right after it into one entry. The pair executes in one ALU cycle and retires in one cycle. The core dispatches and commits one entry per cycle, so fusion is the only way it can finish more than one instruction per cycle.
-2. Branch prediction at fetch. v4 fetches two instructions per cycle and predicts JMP, BEQ and BNE in the fetch cycle. A correct guess costs no bubble. The predictor is a McFarling tournament. One table learns each branch's usual direction. A second table learns patterns from recent branch history. A small chooser learns which of the two to trust for each branch.
-3. Recovery at execute. Every branch saves a copy of the rename table when it is dispatched. When the branch executes and the guess was wrong, the core restores that copy and removes only the younger instructions. Older instructions keep running. v3 waited until the branch reached the head of the reorder buffer.
-4. Memory disambiguation. Each store records its address in the reorder buffer as soon as the address is known. A load compares its address with every older store. If an older store address is still unknown the load waits. If no older store matches the load reads memory. If one store matches the load takes that store's data directly. This is store-to-load forwarding and it handles RAW hazards through memory. v3 made every load wait until all older stores had committed.
+### Fusion
+
+A loop usually ends with CMP and then BEQ or BNE. v2 merges a flag setting ALU instruction and the branch right after it into one entry. The pair executes in one ALU cycle and retires in one cycle. The core dispatches and commits one entry per cycle. So fusion is the only way it can finish more than one instruction per cycle.
+
+### Branch prediction at fetch
+
+v2 fetches two instructions per cycle and predicts JMP, BEQ and BNE in the fetch cycle. A correct guess costs no bubble. The predictor is a tournament predictor. One table learns the usual direction of each branch. A second table learns patterns from recent branch history. A small chooser learns which of the two to trust for each branch.
+
+### Recovery at execute
+
+Every branch saves a copy of the rename table when it is dispatched. When the branch executes and the guess was wrong the core restores that copy and removes only the younger instructions. Older instructions keep running. v1 waited until the branch reached the head of the reorder buffer.
+
+### Memory disambiguation
+
+Each store records its address in the reorder buffer as soon as the address is known. A load compares its address with every older store. If an older store address is still unknown the load waits. If no older store matches the load reads memory. If one store matches the load takes the data of that store directly. This is store-to-load forwarding and it handles RAW hazards through memory. v1 made every load wait until all older stores had committed.
 
 ## Results
 
@@ -56,7 +65,7 @@ Each change below is a parameter of the core. So it can be switched off and meas
 
 `sort`, `count_gt` and `hist` make their own data with a pseudo random generator inside the program. So every core sees the same data.
 
-| Benchmark | Instructions | Pipeline cycles | v3 cycles | v4 cycles | v4 IPC | Cycles vs pipeline |
+| Benchmark | Instructions | Pipeline cycles | v1 cycles | v2 cycles | v2 IPC | Cycles vs pipeline |
 |---|---|---|---|---|---|---|
 | `sort` | 2835 | 3428 | 4384 | 3367 | 0.84 | 1.02x fewer |
 | `count_gt` | 1362 | 1650 | 1680 | 1406 | 0.97 | 1.17x fewer |
@@ -68,11 +77,11 @@ Each change below is a parameter of the core. So it can be switched off and meas
 | `muldiv_mix` | 895 | 2875 | 1997 | 1992 | 0.45 | 1.44x fewer |
 | geomean | | | | | | 1.39x fewer |
 
-`hist` is the one benchmark where v4 is not ahead of the pipeline. It is a chain of read and write operations on the same few bytes. So there is little independent work for the out-of-order core to reorder.
+`hist` is the one benchmark where v2 is not ahead of the pipeline. It is a chain of read and write operations on the same few bytes. So there is little independent work for the out-of-order core to reorder.
 
 ### Where the cycles go
 
-`tb_bench` sorts every dispatch slot of the out-of-order core into one of four groups. This follows the top-down method by Yasin (ISPASS 2014). The groups are retiring work, bad speculation, an empty fetch queue (frontend) and a full ROB or reservation station (backend). The slots add up to the cycle count exactly and the testbench checks this.
+`tb_bench` sorts every dispatch slot of the out-of-order core into one of four groups. The groups are retiring work, bad speculation, an empty fetch queue (frontend) and a full ROB or reservation station (backend). The slots add up to the cycle count exactly and the testbench checks this.
 
 ![Top-down breakdown](docs/images/topdown.png)
 
@@ -83,11 +92,11 @@ Each change below is a parameter of the core. So it can be switched off and meas
 
 ### Ablation
 
-Each row changes one parameter of v4 and runs all 8 benchmarks again with `sim/run_bench.sh`.
+Each row changes one parameter of v2 and runs all 8 benchmarks again with `sim/run_bench.sh`.
 
-| Configuration | Cycles vs v4 (geomean) |
+| Configuration | Cycles vs v2 (geomean) |
 |---|---|
-| v4 with every feature on | baseline |
+| v2 with every feature on | baseline |
 | No FLAGS renaming | 62.9% more |
 | No fusion | 13.7% more |
 | Static BTFN prediction | 5.7% more |
@@ -116,16 +125,16 @@ Quartus was not available in the environment used for this work. So the area and
 |---|---|---|---|
 | Single-cycle | 276 | 45 | 29.9 MHz |
 | 3-stage pipeline | 565 | 198 | 69.9 MHz |
-| Out-of-order v3 | 1948 | 711 | 38.3 MHz |
-| Out-of-order v4 | 5076 | 1426 | 65.8 MHz |
+| Out-of-order v1 | 1948 | 711 | 38.3 MHz |
+| Out-of-order v2 | 5076 | 1426 | 65.8 MHz |
 
 The area is core logic only without the instruction ROM and data RAM. The single-cycle core also uses one DSP multiplier block.
 
-The first version of v4 ran at 31 MHz. The slowest path was fixed step by step:
+The first version of v2 ran at 31 MHz. The slowest path was fixed step by step:
 
 | Change | Path it removed | Fmax (seed 1) |
 |---|---|---|
-| First version of v4 | | 31.0 MHz |
+| First version of v2 | | 31.0 MHz |
 | Load/store unit split into 2 stages | Load pick to address to RAM read to forwarding | 38.2 MHz |
 | Older stores checked per ROB slot in parallel | Store scan in age order | 44.4 MHz |
 | Mispredict decided in the ALU stage | CDB arbitration to ROB lookup to recovery | 46.2 MHz |
@@ -133,9 +142,9 @@ The first version of v4 ran at 31 MHz. The slowest path was fixed step by step:
 | Commit flush logic removed when recovery is at execute | Commit to flush to recovery | 57.2 MHz |
 | Store check registered and used one cycle later | Store scan to pick to address | 62.9 MHz |
 
-An age matrix (Sassone et al., ISCA 2007) keeps one bit per pair of entries that says which one is older. The oldest ready entry is then the ready entry with no older ready entry. This is one quick check instead of age arithmetic. Splitting the load/store unit costs 2.7% in cycles and raises Fmax from 46.8 to 65.8 MHz.
+An age matrix keeps one bit per pair of entries that says which one is older. The oldest ready entry is then the ready entry with no older ready entry. This is one quick check instead of age arithmetic. Splitting the load/store unit costs 2.7% in cycles and raises Fmax from 46.8 to 65.8 MHz.
 
-Run time is cycles divided by clock speed. With these Lattice clock speeds v4 runs 1.30x faster than the pipeline in run time and v3 ran at 0.60x. This run time result depends on the Lattice numbers. It should be measured again on the Cyclone II.
+Run time is cycles divided by clock speed. With these Lattice clock speeds v2 runs 1.30x faster than the pipeline in run time and v1 ran at 0.60x. This run time result depends on the Lattice numbers. It should be measured again on the Cyclone II.
 
 ## Instruction set
 
@@ -182,11 +191,11 @@ Fetch, decode, operand read, ALU or memory, write back and next PC all happen in
 | Taken `BEQ`/`BNE` | Predicted not taken and resolved in EX with IF and ID squashed | 2 bubbles |
 | `MUL`/`DIV` | 9-cycle unit and the whole pipeline stalls | 8 stall cycles |
 
-### Out-of-order v4
+### Out-of-order v2
 
 ![Out-of-order core](docs/images/ooo_block_diagram.png)
 
-The blue blocks are new in v4.
+The blue blocks are new in v2.
 
 - Fetch reads 2 instructions per cycle from a 2-port ROM into a 4-entry fetch queue.
 - The predictor has bimodal and gshare tables with a chooser. There are 3 tables of 64 two-bit counters and 6 bits of history. They are trained at commit.
@@ -202,8 +211,8 @@ The blue blocks are new in v4.
 | `FLAG_RENAME` | 1 | 0 makes branches wait for all older flag setters |
 | `FUSE` | 1 | 0 turns fusion off |
 | `BPRED` | 3 (tournament) | 0 static BTFN, 1 bimodal, 2 gshare |
-| `EARLY` | 1 | 0 recovers at commit like v3 |
-| `MEMDEP` | 1 | 0 makes loads wait for older stores to commit like v3 |
+| `EARLY` | 1 | 0 recovers at commit like v1 |
+| `MEMDEP` | 1 | 0 makes loads wait for older stores to commit like v1 |
 | `LSPIPE` | 1 | 0 uses a 1-stage load/store unit |
 | `ROB` | 8 | any power of 2 from 4 |
 
@@ -218,7 +227,7 @@ The blue blocks are new in v4.
 | `tb_cpu` for each core | The reference model steps on every retired instruction and both halves of a fused pair. It checks PC, instruction, registers, flags, output port and the whole RAM. The programs are a demo, a hazard program and 1,300 random programs (300 uniform, 600 biased and 400 built from stress templates by `tools/gen_stress.py`). All run with random clock enable and resets |
 | Invariant checks | After every clock edge `tb/ooo_invariants.vh` checks the internal state of the out-of-order core. Every held tag must be in flight. No tag can be held twice. Each RAT entry must point at the youngest writer. The age matrices must match the ROB order |
 | `run_matrix.sh` | `tb_cpu` on 11 more out-of-order configurations |
-| `tb_bench` | All cores on 8 benchmarks for 14 out-of-order configurations and v3 |
+| `tb_bench` | All cores on 8 benchmarks for 14 out-of-order configurations and v1 |
 | `tb_de2_top` | Board wrapper in simulation with all cores reaching HLT and LEDR = 0x37 |
 
 `sim/run_mutations.py` tests the testbench itself. It injects one design fault at a time into the out-of-order core and checks that `tb_cpu` fails. All 16 of 16 faults are detected. Examples are a load that skips an older store with an unknown address, a rename table restored without checking which producers already committed and a fused branch with the wrong polarity. Two of these faults never changed the final architectural state in any test program. Only the invariant checks catch them.
@@ -251,40 +260,4 @@ The blue blocks are new in v4.
 
 For the demo set SW[7:0] to 10 and press KEY[0]. Then set SW[17] to 1. All three cores finish with LEDR = 0x37 (55).
 
-The v4 core has been tested with the board wrapper in simulation. It has not been run on the physical board yet.
-
-## Version history
-
-- v4 (this repository)
-  - Out-of-order core with 2-wide fetch and prediction at fetch (static, bimodal, gshare or tournament). It adds fusion of an ALU instruction with the branch after it, recovery at execute from rename table copies, store-to-load forwarding, a 2-stage load/store unit and age matrix scheduling. Every feature is a parameter.
-  - Area and Fmax on a Lattice ECP5 with Yosys and nextpnr (`synth/`).
-  - New benchmarks `sort`, `count_gt`, `hist`, `scale` and `pattern` with top-down accounting, ablation of every feature and a ROB size sweep.
-  - Biased random and template stress programs, invariant checks every cycle, fault injection with `run_mutations.py`, every configuration with `run_matrix.sh` and GitHub Actions.
-  - `tools/isasim.py` (Python ISA simulator), `tools/gen_stress.py`, `tools/plot_results.py` and `tools/make_tables.py`.
-  - The v3 core is kept in `rtl/v3/` as the baseline.
-- v3.1
-  - `ALU` parameter `MULDIV` so the pipeline and out-of-order cores build their ALU without the unused combinational MUL/DIV.
-  - Figures in `docs/images/` with the out-of-order block diagram and its Graphviz source.
-- v3
-  - Out-of-order core with Tomasulo, a ROB, FLAGS renaming and BTFN prediction.
-  - Iterative MUL/DIV unit that the pipeline stalls on.
-  - Benchmark suite with a CPI comparison and the FLAGS renaming ablation.
-  - The board runs all three cores.
-- v2
-  - 16-bit ISA with load/store, branches, HLT and memory mapped I/O.
-  - 3-stage pipeline with forwarding and flushing.
-  - Instruction level reference model and random program verification.
-- v1
-  - Fixed bugs in my original single-cycle lab design. The register file was wired in and clocking became edge triggered. Decode now uses the current opcode and the rotate, AF and CMP logic was fixed.
-  - Self-checking testbenches and DE2 pin assignments.
-
-## References
-
-- R. M. Tomasulo, "An Efficient Algorithm for Exploiting Multiple Arithmetic Units," IBM J. Research and Development, 1967.
-- J. E. Smith and A. R. Pleszkun, "Implementation of Precise Interrupts in Pipelined Processors," ISCA 1985.
-- S. McFarling, "Combining Branch Predictors," DEC WRL Technical Note TN-36, 1993.
-- K. C. Yeager, "The MIPS R10000 Superscalar Microprocessor," IEEE Micro, 1996.
-- P. G. Sassone, J. Rupley II, E. Brekelbaum, G. H. Loh and B. Black, "Matrix Scheduler Reloaded," ISCA 2007.
-- K. Aasaraai and A. Moshovos, "Towards a Viable Out-of-Order Soft Core," FPL 2009.
-- A. Yasin, "A Top-Down Method for Performance Analysis and Counters Architecture," ISPASS 2014.
-- C. Celio, P. Dabbelt, D. A. Patterson and K. Asanović, "The Renewed Case for the Reduced Instruction Set Computer," arXiv:1607.02318, 2016.
+The v2 core has been tested with the board wrapper in simulation. It has not been run on the physical board yet.

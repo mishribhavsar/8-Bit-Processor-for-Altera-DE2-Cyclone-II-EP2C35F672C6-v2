@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 [ -f stress.hex ] || python3 ../tools/gen_stress.py stress.hex 400 1
 RTL="../rtl/ALU.v ../rtl/pc.v ../rtl/muldiv.v ../rtl/Controlunit.v ../rtl/Register.v ../rtl/memory.v ../rtl/data_mem.v ../rtl/processor_ooo.v"
 CONFIGS="
-v3_like     1 8 0 0 0 0 0
+v1_like     1 8 0 0 0 0 0
 no_fuse     1 8 0 3 1 1 1
 btfn        1 8 1 0 1 1 1
 bimodal     1 8 1 1 1 1 1

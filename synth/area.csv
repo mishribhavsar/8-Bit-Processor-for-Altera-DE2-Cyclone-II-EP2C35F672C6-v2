@@ -5,7 +5,7 @@ no_memdep,processor_ooo,4249,1418,40
 full,processor_ooo,5076,1426,40
 rob4,processor_ooo,4160,1311,38
 rob16,processor_ooo,6858,1677,44
-v3,processor_ooo_v3,1948,711,36
+v1,processor_ooo_v1,1948,711,36
 no_flagren,processor_ooo,4795,1426,38
 rob32,processor_ooo,9847,2144,305
 no_lspipe,processor_ooo,5158,1397,40

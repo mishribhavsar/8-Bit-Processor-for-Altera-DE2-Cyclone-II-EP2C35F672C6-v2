@@ -1,12 +1,12 @@
 `timescale 1ns/1ps
-// v3 out-of-order core (Nov 2026 release), kept unchanged as the baseline for v4 comparisons
+// v1 out-of-order core from the earlier repository, kept unchanged as the baseline for v2
 // Out-of-order core: Tomasulo with an 8-entry reorder buffer
 //   - RAT renames R0-R3 and FLAGS (flags renamed like a 5th register)
 //   - RS_ALU (4) -> ALU, RS_MD (2) -> MUL/DIV, RS_LS (4) -> load/store
 //   - one CDB per cycle, oldest result first; in-order commit
 //   - static BTFN prediction, mispredict recovery at commit
 //   - stores write memory at commit; loads wait for older stores
-module processor_ooo_v3 #(
+module processor_ooo_v1 #(
     parameter PROGRAM_FILE = "../mem/program.hex",
     // 1: FLAGS is renamed like a register (default).
     // 0: ablation - a BEQ/BNE may not dispatch while any older flag-setting

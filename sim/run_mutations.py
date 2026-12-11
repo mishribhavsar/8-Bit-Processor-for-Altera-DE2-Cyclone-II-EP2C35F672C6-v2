@@ -38,7 +38,7 @@ MUTANTS = {
     "MUL/DIV fused with a branch": ("d_is_alu && !d_is_br && d_flag_write && n_br", "!d_is_br && d_flag_write && n_br"),
     # scheduler
     "age matrix not updated for new entry": ("(ra_old[i] & ~(4'b0001 << ra_free))", "ra_old[i]"),
-    # renaming (carried over from v3)
+    # renaming (carried over from v1)
     "RAT freed without tag check": ("if (rob_wr_reg[head] && rat_busy[rob_rd[head]] && rat_tag[rob_rd[head]] == head)",
                                     "if (rob_wr_reg[head] && rat_busy[rob_rd[head]])"),
 }

@@ -66,9 +66,9 @@ module tb_bench;
         .pc_out(u8c), .retire_valid(rv_p), .retire_pc(u8d), .retire_instr(u16b), .halted(h_p),
         .ex_valid(udbg[3]), .dbg_fwd(udbg[4]), .dbg_flush(udbg[5]),
         .zf(uflags[5]), .pf(uflags[6]), .cf(uflags[7]), .of(uflags[8]), .af(uflags[9]), .regs_flat(regs_p));
-`ifdef V3
+`ifdef V1
     assign fu_o = 1'b0;
-    processor_ooo_v3 u_o (
+    processor_ooo_v1 u_o (
         .clk(clk), .rst(rst), .en(en), .io_in(io_in), .io_out(out_o),
         .pc_out(u8e), .retire_valid(rv_o), .retire_pc(u8f), .retire_instr(u16c), .halted(h_o),
         .ex_valid(udbg[6]), .dbg_fwd(udbg[7]), .dbg_flush(udbg[8]),
@@ -126,7 +126,7 @@ module tb_bench;
                     u_o.DMEM_inst.mem[k] !== m_mem[k]) bad = 1;
             // slot accounting must add up
             t_ret = n_commit + 1; t_bad_slot = n_disp - n_commit - 1;   // + the HLT, which retires after the last counted cycle
-`ifndef V3
+`ifndef V1
             if (t_ret + t_bad_slot + t_bad_rec + t_fe + t_be_mem + t_be_md + t_be_core != cyc_o) bad = 1;
 `else
             t_ret = 0; t_bad_slot = 0;
@@ -156,7 +156,7 @@ module tb_bench;
     end
 
     // top-down: called at each counted edge, sees the values from before the edge
-`ifndef V3
+`ifndef V1
     wire [4:0] head_op = u_o.rob_instr[u_o.head][15:11];
     task sample; begin
         if (u_o.d_fire) begin
@@ -185,7 +185,7 @@ module tb_bench;
         end
     end endtask
 `else
-    task sample; n_disp = n_disp + 1; endtask      // v3: no slot accounting
+    task sample; n_disp = n_disp + 1; endtask      // v1: no slot accounting
 `endif
 
     initial begin

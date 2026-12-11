@@ -17,12 +17,7 @@ BLUE, ORANGE, AQUA, YELLOW, MAGENTA, GREEN, VIOLET, RED = (
     "#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647")
 GRAY, INK, INK2, GRID = "#9c9c9c", "#191919", "#666666", "#e6e6e6"
 
-plt.rcParams.update({
-    "font.family": "DejaVu Sans", "font.size": 10, "axes.edgecolor": INK2, "axes.labelcolor": INK,
-    "xtick.color": INK2, "ytick.color": INK2, "axes.spines.top": False, "axes.spines.right": False,
-    "axes.grid": True, "axes.grid.axis": "y", "grid.color": GRID, "grid.linewidth": 0.8,
-    "axes.axisbelow": True, "legend.frameon": False, "figure.dpi": 150,
-})
+plt.rcParams.update({"figure.dpi": 120, "font.size": 10})
 
 
 def load():
@@ -55,83 +50,74 @@ def bars(ax, groups, series, width=0.8):
 
 
 def fig_speedup(rows, fmax):
-    have_f = all(k in fmax for k in ("pipe", "v3", "full"))
-    fig, axes = plt.subplots(1, 2 if have_f else 1, figsize=(11 if have_f else 6, 3.8), squeeze=False)
-    ax = axes[0][0]
-    v3 = [rows["v3"][b]["cyc_pipe"] / rows["v3"][b]["cyc_ooo"] for b in BENCH]
-    v4 = [rows["full"][b]["cyc_pipe"] / rows["full"][b]["cyc_ooo"] for b in BENCH]
-    bars(ax, BENCH + ["geomean"], [("OoO v3", GRAY, v3 + [gmean(v3)]), ("OoO v4", BLUE, v4 + [gmean(v4)])])
-    ax.axhline(1, color=INK, linewidth=1)
-    ax.set_ylabel("speed-up over the in-order pipeline")
-    ax.set_title("Clock cycles", loc="left", fontsize=11, color=INK)
-    ax.legend(loc="upper left")
-    if have_f:
-        ax = axes[0][1]
-        t = lambda cfg, b, cyc: cyc / fmax[cfg]
-        v3t = [(rows["v3"][b]["cyc_pipe"] / fmax["pipe"]) / (rows["v3"][b]["cyc_ooo"] / fmax["v3"]) for b in BENCH]
-        v4t = [(rows["full"][b]["cyc_pipe"] / fmax["pipe"]) / (rows["full"][b]["cyc_ooo"] / fmax["full"]) for b in BENCH]
-        bars(ax, BENCH + ["geomean"], [("OoO v3", GRAY, v3t + [gmean(v3t)]), ("OoO v4", BLUE, v4t + [gmean(v4t)])])
-        ax.axhline(1, color=INK, linewidth=1)
-        ax.set_title("Run time (cycles / Fmax)", loc="left", fontsize=11, color=INK)
-        ax.text(0, 1.0, f"Fmax on ECP5: pipeline {fmax['pipe']:.0f} MHz, v3 {fmax['v3']:.0f} MHz, v4 {fmax['full']:.0f} MHz",
-                transform=ax.transAxes, fontsize=8.5, color=INK2, va="bottom")
-        ax.legend(loc="upper left", bbox_to_anchor=(0, 0.94))
+    v1 = [rows["v1"][b]["cyc_pipe"] / rows["v1"][b]["cyc_ooo"] for b in BENCH]
+    v2 = [rows["full"][b]["cyc_pipe"] / rows["full"][b]["cyc_ooo"] for b in BENCH]
+    x = range(len(BENCH) + 1)
+    fig, ax = plt.subplots(figsize=(8, 4))
+    ax.bar([i - 0.2 for i in x], v1 + [gmean(v1)], 0.4, label="OoO v1")
+    ax.bar([i + 0.2 for i in x], v2 + [gmean(v2)], 0.4, label="OoO v2")
+    ax.axhline(1, color="k", linewidth=0.8, linestyle="--")
+    ax.set_xticks(list(x))
+    ax.set_xticklabels(BENCH + ["geomean"], rotation=30)
+    ax.set_ylabel("Pipeline cycles / OoO cycles")
+    ax.set_title("Cycle speedup of the out-of-order core over the 3-stage pipeline")
+    ax.legend()
+    ax.grid(axis="y", alpha=0.3)
     fig.tight_layout()
     fig.savefig("docs/images/speedup.png")
 
 
 def fig_topdown(rows):
-    cats = [("retiring", "td_retiring", BLUE), ("bad speculation", "td_badspec", RED),
-            ("frontend", "td_frontend", YELLOW), ("backend: memory", "td_be_mem", AQUA),
-            ("backend: MUL/DIV", "td_be_md", VIOLET), ("backend: other", "td_be_core", GRAY)]
-    fig, ax = plt.subplots(figsize=(11, 3.8))
-    w = 0.38
-    for i, b in enumerate(BENCH):
-        for k, cfg in enumerate(("v3_like", "full")):
-            r = rows[cfg][b]
-            x = i + (k - 0.5) * (w + 0.04)
-            base = 0
-            for name, key, col in cats:
-                v = r[key] / r["cyc_ooo"]
-                ax.bar(x, v, w, bottom=base, color=col, edgecolor="white", linewidth=1,
-                       label=name if (i == 0 and k == 0) else None)
-                base += v
-            ax.text(x, 1.02, "off" if k == 0 else "v4", ha="center", fontsize=8, color=INK2)
-    ax.set_xticks(range(len(BENCH)))
-    ax.set_xticklabels(BENCH)
-    ax.set_ylim(0, 1.1)
-    ax.set_ylabel("share of dispatch slots")
-    ax.set_title("Top-down breakdown of the out-of-order core (left bar: v4 features off, right bar: v4)",
-                 loc="left", fontsize=11, color=INK)
-    ax.legend(ncol=6, loc="upper center", bbox_to_anchor=(0.5, -0.12), fontsize=9)
+    cats = [("retiring", "td_retiring"), ("bad speculation", "td_badspec"), ("frontend", "td_frontend"),
+            ("backend memory", "td_be_mem"), ("backend MUL/DIV", "td_be_md"), ("backend other", "td_be_core")]
+    fig, ax = plt.subplots(figsize=(11, 4.2))
+    labels, xs = [], []
+    k = 0
+    for b in BENCH:
+        for cfg, tag in (("v1_like", "off"), ("full", "v2")):
+            labels.append(tag)
+            xs.append(k)
+            k += 1
+        k += 0.6
+    for n, (name, key) in enumerate(cats):
+        base = []
+        vals = []
+        i = 0
+        for b in BENCH:
+            for cfg in ("v1_like", "full"):
+                r = rows[cfg][b]
+                vals.append(r[key] / r["cyc_ooo"])
+                base.append(sum(r[c[1]] for c in cats[:n]) / r["cyc_ooo"])
+        ax.bar(xs, vals, 0.8, bottom=base, label=name, color=f"C{n}")
+    ax.set_xticks(xs)
+    ax.set_xticklabels(labels, fontsize=8)
+    for n, b in enumerate(BENCH):
+        ax.text((xs[2 * n] + xs[2 * n + 1]) / 2, -0.13, b, ha="center", va="top",
+                transform=ax.get_xaxis_transform())
+    ax.set_ylabel("Fraction of dispatch slots")
+    ax.set_title("Top-down breakdown (off = all v2 features off)")
+    ax.legend(fontsize=8, loc="upper left", bbox_to_anchor=(1.01, 1))
+    ax.set_ylim(0, 1)
     fig.tight_layout()
     fig.savefig("docs/images/topdown.png")
 
 
 def fig_ablation(rows):
     full = {b: rows["full"][b]["cyc_ooo"] for b in BENCH}
-    cfgs = [("no_flagren", "no flag renaming"), ("no_fuse", "no fusion"), ("no_memdep", "no memory disambiguation"),
-            ("no_early", "recover at commit"), ("btfn", "static BTFN"), ("gshare", "gshare only"),
-            ("bimodal", "bimodal only"), ("rob4", "ROB 4"), ("no_lspipe", "1-stage load/store unit"),
+    cfgs = [("no_flagren", "no FLAGS renaming"), ("no_fuse", "no fusion"), ("no_memdep", "loads wait for stores"),
+            ("no_early", "recovery at commit"), ("btfn", "static BTFN"), ("gshare", "gshare only"),
+            ("bimodal", "bimodal only"), ("rob4", "ROB 4"), ("no_lspipe", "1-stage load/store"),
             ("rob16", "ROB 16")]
-    vals = [(lab, gmean([rows[c][b]["cyc_ooo"] / full[b] for b in BENCH])) for c, lab in cfgs]
-    fig, ax = plt.subplots(figsize=(7, 3.6))
-    ys = range(len(vals))
-    ax.barh(list(ys), [100 * (v - 1) for _, v in vals], 0.6,
-            color=[BLUE if v >= 1 else AQUA for _, v in vals], edgecolor="white")
-    for y, (lab, v) in zip(ys, vals):
-        ax.text(100 * (v - 1) + (0.6 if v >= 1 else -0.6), y, f"{100 * (v - 1):+.1f}%", va="center",
-                ha="left" if v >= 1 else "right", fontsize=9, color=INK)
-    ax.set_yticks(list(ys))
-    ax.set_yticklabels([l for l, _ in vals])
+    vals = [100 * (gmean([rows[c][b]["cyc_ooo"] / full[b] for b in BENCH]) - 1) for c, _ in cfgs]
+    fig, ax = plt.subplots(figsize=(7, 4))
+    ax.barh(range(len(cfgs)), vals)
+    ax.set_yticks(range(len(cfgs)))
+    ax.set_yticklabels([l for _, l in cfgs])
     ax.invert_yaxis()
-    ax.axvline(0, color=INK, linewidth=1)
-    ax.grid(axis="x", color=GRID)
-    ax.grid(axis="y", visible=False)
-    ax.set_xlabel("change in clock cycles vs. v4 (geomean of 8 benchmarks)")
-    ax.set_title("Ablation: change one thing at a time", loc="left", fontsize=11, color=INK)
-    lo = min(100 * (v - 1) for _, v in vals)
-    ax.set_xlim(min(lo - 8, -10), max(100 * (v - 1) for _, v in vals) + 12)
+    ax.axvline(0, color="k", linewidth=0.8)
+    ax.set_xlabel("Change in cycles vs v2 (%, geomean of 8 benchmarks)")
+    ax.set_title("Ablation")
+    ax.grid(axis="x", alpha=0.3)
     fig.tight_layout()
     fig.savefig("docs/images/ablation.png")
 
@@ -142,7 +128,7 @@ def main():
     fig_topdown(rows)
     fig_ablation(rows)
     print("fmax medians:", {k: round(v, 1) for k, v in sorted(fmax.items())})
-    for cfg in ("v3", "full"):
+    for cfg in ("v1", "full"):
         sp = [rows[cfg][b]["cyc_pipe"] / rows[cfg][b]["cyc_ooo"] for b in BENCH]
         print(cfg, "cycle speed-up geomean %.2f" % gmean(sp), " min %.2f max %.2f" % (min(sp), max(sp)))
         if cfg in fmax and "pipe" in fmax:

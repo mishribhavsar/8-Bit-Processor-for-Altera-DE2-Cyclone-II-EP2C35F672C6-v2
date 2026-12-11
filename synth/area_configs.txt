@@ -10,6 +10,6 @@ no_memdep|processor_ooo|-set MEMDEP 0
 rob4|processor_ooo|-set ROB 4
 rob16|processor_ooo|-set ROB 16
 rob32|processor_ooo|-set ROB 32
-v3|processor_ooo_v3|
+v1|processor_ooo_v1|
 no_flagren|processor_ooo|-set FLAG_RENAME 0
 no_lspipe|processor_ooo|-set LSPIPE 0
