@@ -234,30 +234,16 @@ The blue blocks are new in v2.
 
 ## Running on the DE2 board
 
-1. Open the project. In Quartus II 13.0 SP1 open `quartus/processor.qpf`. The top level is `de2_top` and all 106 pins are assigned.
-2. Compile with Processing then Start Compilation. Check that TimeQuest reports no negative slack. The cores only change state on the step enable so `de2_top.sdc` gives their paths 4 clock periods. The open source flow puts the whole board design at about 10.7k LUT4s and 7.9k flip-flops. This should fit the 33,216 logic elements of the EP2C35 and the Quartus fitter report gives the exact numbers.
-3. Prepare the board. Set the RUN/PROG switch to RUN and connect the USB-Blaster port.
-4. Program the FPGA. Open Tools then Programmer and select `output_files/processor.sof` in JTAG mode. Then click Start.
+1. Open `quartus/processor.qpf` in Quartus II 13.0 SP1 and compile it.
+2. Program the board through Tools then Programmer in JTAG mode with `output_files/processor.sof`.
+3. Set SW[7:0] to 10 and press KEY[0] to reset. Then set SW[17] to 1 to run.
+4. All three cores finish with LEDR = 0x37 (55).
 
 | Control | Function |
 |---|---|
 | KEY[0] | Reset |
-| KEY[1] | One clock step for all cores |
-| SW[17] | 0 for step mode and 1 for run mode at about 2 clocks per second |
-| SW[16:15] | Displayed core with 00 for single-cycle, 01 for pipeline and 1x for out-of-order |
-| SW[14:13] | Register shown on HEX1 and HEX0 |
-| SW[7:0] | Input port |
-
-| Display | Shows |
-|---|---|
-| HEX7 and HEX6 | PC |
-| HEX5 to HEX2 | Last stage instruction or ROB head (`----` if empty) |
-| LEDR[7:0] | Output port |
-| LEDR[17] | HLT |
-| LEDG[0] to LEDG[4] | ZF PF CF OF AF |
-| LEDG[5] | Forward or CDB |
-| LEDG[6] | Flush |
-
-For the demo set SW[7:0] to 10 and press KEY[0]. Then set SW[17] to 1. All three cores finish with LEDR = 0x37 (55).
+| KEY[1] | One clock step |
+| SW[17] | 0 for step mode and 1 for run mode |
+| SW[7:0] | Input value N |
 
 The v2 core has been tested with the board wrapper in simulation. It has not been run on the physical board yet.
