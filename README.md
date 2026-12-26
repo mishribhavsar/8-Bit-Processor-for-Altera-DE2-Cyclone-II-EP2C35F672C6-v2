@@ -1,7 +1,5 @@
 # 8-Bit Out-of-Order RISC Processor
 
-[![verification](https://github.com/mishribhavsar/8-Bit-Processor-for-Altera-DE2-Cyclone-II-EP2C35F672C6-v2/actions/workflows/ci.yml/badge.svg)](https://github.com/mishribhavsar/8-Bit-Processor-for-Altera-DE2-Cyclone-II-EP2C35F672C6-v2/actions/workflows/ci.yml)
-
 An 8-bit RISC processor in Verilog HDL with a 16-bit instruction encoding. It has 25 instructions and 5 flags. The same instruction set is built in three ways. There is a single cycle core, a 3 stage pipeline and an out-of-order core based on Tomasulo. All three run side by side in the board wrapper for the Altera DE2.
 
 The first version of this project is [here](https://github.com/mishribhavsar/8-Bit-Processor-for-Altera-DE2-Cyclone-II-EP2C35F672C6). Its out-of-order core is called v1 in the results below.
@@ -24,7 +22,7 @@ The first version of this project is [here](https://github.com/mishribhavsar/8-B
 - A wrong branch is corrected at execute using a saved copy of the rename table
 - Loads check the address of older stores and take the data directly when it matches
 
-The blue blocks are the main changes from v1. The design is explained in [docs/ooo_design.md](docs/ooo_design.md).
+The design is explained in [docs/ooo_design.md](docs/ooo_design.md).
 
 ## Results
 
