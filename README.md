@@ -13,7 +13,7 @@ The first version of this project is [here](https://github.com/mishribhavsar/8-B
 
 ## Out-of-order core
 
-![Out-of-order core](docs/images/ooo_block_diagram.png)
+<img src="docs/images/out_of_order_core.png" alt="Out-of-order core" width="620">
 
 - 8 entry reorder buffer with 3 reservation stations and one common data bus
 - Registers and FLAGS are both renamed to remove WAR and WAW hazards
