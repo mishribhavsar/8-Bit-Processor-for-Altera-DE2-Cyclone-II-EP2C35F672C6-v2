@@ -1,14 +1,17 @@
-# Area and Fmax (open-source FPGA flow)
+# Area and Fmax
 
-Yosys + nextpnr for a Lattice ECP5-45F (speed 6). The flow is installed with
-`pip install yowasp-yosys yowasp-nextpnr-ecp5` (no other tools needed).
+These scripts use Yosys and nextpnr for a Lattice ECP5-45F with speed grade 6. Both can be installed with pip.
 
-| Script | What it does |
+```
+pip install yowasp-yosys yowasp-nextpnr-ecp5
+```
+
+| Script | Use |
 |---|---|
-| `area.sh top "params" label` | synthesizes one core with the instruction ROM and data RAM black-boxed (`bb.v`), prints LUT4 / FF / carry cells |
-| `fmax.sh top "params" label seed` | synthesizes one core with its memories, places and routes it, prints the register-to-register Fmax |
+| `area.sh top "params" label` | LUT and FF count of one core without the instruction ROM and data RAM |
+| `fmax.sh top "params" label seed` | Places and routes one core and prints Fmax |
 
-Run every configuration:
+To run all the configurations
 
 ```
 echo "config,top,lut4,ff,ccu2c" > area.csv
@@ -19,9 +22,4 @@ for s in 1 2 3; do sed "s/\$/|$s/" fmax_configs.txt; done | \
   xargs -P 2 -I{} bash -c 'IFS="|" read l t p s <<< "{}"; ./fmax.sh $t "$p" $l $s' >> fmax.csv
 ```
 
-Place and route takes about 2 minutes per run. Results vary by about ±5% between
-placement seeds, so the README reports the median of 3 seeds.
-
-`fmax.csv` also has `full_a`: the v2 core one step before the final one, when the
-load/store unit still used the older-store check of the same cycle
-(the commit before the registered store check). It is the baseline for the last timing step.
+One place and route run takes about 2 minutes. The result changes by about 5% with the seed so I used the median of 3 seeds. The `full_a` rows in `fmax.csv` are for the v2 core before the last timing change.

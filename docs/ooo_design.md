@@ -1,165 +1,106 @@
-# Out-of-Order Core: How It Works
+# Out-of-Order Core Design Notes
 
-This explains `rtl/processor_ooo.v` (v2) from the ground up and walks through a real simulation trace. Everything here comes from the RTL and from `tb/tb_trace_ooo.v`, so you can rerun it and see the same thing. The v1 core is kept unchanged in `rtl/v1/` as the baseline.
+These notes are for `rtl/processor_ooo.v`. The trace at the end comes from `tb/tb_trace_ooo.v` and can be run again.
 
-## 1. Why out-of-order at all
+## Why out-of-order
 
-The MUL/DIV unit takes 9 cycles. In the 3-stage pipeline, a `MUL` sits in EX for 9 cycles and everything behind it waits, even instructions that have nothing to do with the multiply (like `INC R1` for the loop counter).
+MUL and DIV take 9 cycles. In the pipeline everything behind a MUL has to wait even if it does not use the result. The out-of-order core lets the independent instructions run in that time and still updates registers and memory in program order.
 
-An out-of-order core lets independent instructions go ahead while the multiply runs. It still updates registers and memory in program order, so software can't tell the difference.
+## Main blocks
 
-v1 showed this works on multiply-bound loops. On branchy and memory-heavy code it lost to the in-order pipeline, both in cycles and, because its clock was much slower, in run time. v2 is about closing that gap.
+| Block | Size |
+|---|---|
+| Fetch | 2 instructions per cycle into a 4 entry queue |
+| Branch predictor | 3 tables of 64 two bit counters |
+| Rename table (RAT) | R0 to R3 and FLAGS |
+| Reorder buffer (ROB) | 8 entries |
+| ALU reservation station | 4 entries |
+| MUL/DIV reservation station | 2 entries |
+| Load/store reservation station | 4 entries |
+| Common data bus (CDB) | 1 result per cycle |
 
-## 2. The parts
-
-| Structure | Size | Job |
-|---|---|---|
-| Fetch | 2 instructions / cycle | reads the ROM at `pc` and `pc + 1`, predicts JMP and BEQ/BNE, writes a 4-entry fetch queue |
-| Branch predictor | 3 tables x 64 x 2-bit | bimodal, gshare and a chooser (tournament) |
-| RAT | 5 entries: R0-R3 and FLAGS | "the latest value of this register comes from ROB entry *t*", or "the register file is up to date" |
-| ROB | 8 entries (parameter), circular | every in-flight entry in program order and holds results until commit |
-| RAT checkpoints | 1 per ROB entry | the RAT as it was right after a branch dispatched |
-| RS_ALU | 4 + age matrix | ALU ops, CMP, BEQ/BNE, fused pairs |
-| RS_MD | 2 + age matrix | MUL, DIV |
-| RS_LS | 4 + age matrix | LD, LDR, ST, STR |
-| Load/store unit | 2 stages | stage 1 picks a load or store and its address, stage 2 reads RAM |
-| CDB | 1 result / cycle | broadcasts `(tag, value, flags)` to the ROB and all reservation stations |
-| Architectural state | register file, flags, data RAM | changed only at commit |
-
-Each reservation-station entry stores, for each source operand, either the value or the ROB tag it is waiting for. Unfused branches have a third operand: FLAGS.
-
-Every v2 feature is a parameter, so each one can be switched off and measured:
+These parameters switch the features on and off.
 
 | Parameter | Default | Meaning |
 |---|---|---|
-| `FLAG_RENAME` | 1 | 0: a branch waits until no flag-setter is in flight |
-| `FUSE` | 1 | 0: no macro-op fusion |
+| `FLAG_RENAME` | 1 | 0 makes a branch wait until no flag setter is in flight |
+| `FUSE` | 1 | 0 turns fusion off |
 | `BPRED` | 3 | 0 static BTFN, 1 bimodal, 2 gshare, 3 tournament |
-| `EARLY` | 1 | 0: recover from a mispredict when the branch commits |
-| `MEMDEP` | 1 | 0: a load waits until every older store has committed |
-| `LSPIPE` | 1 | 0: one-stage load/store unit |
-| `ROB` | 8 | ROB entries (power of 2) |
-| `PB`, `GH` | 6, 6 | predictor table index bits, global history bits |
+| `EARLY` | 1 | 0 recovers when the branch commits |
+| `MEMDEP` | 1 | 0 makes a load wait until every older store has committed |
+| `LSPIPE` | 1 | 0 uses a one stage load/store unit |
+| `ROB` | 8 | number of ROB entries |
 
-## 3. One instruction's life
+## Path of an instruction
 
-1. Fetch (2 per cycle). The ROM has two read ports. Each cycle fetch reads `pc` and `pc + 1`, predecodes them and predicts:
-   - `JMP` is always taken, so fetch goes straight to the target.
-   - `BEQ`/`BNE` use the predictor. A predicted-taken branch redirects fetch in the same cycle, so there is no bubble.
-   - If slot 0 redirects, slot 1 is dropped.
-2. Decode, fuse, rename and dispatch (1 entry per cycle, in order).
-   - If the head of the fetch queue is a flag-setting ALU op and the next instruction is `BEQ`/`BNE`, the two are fused into one entry (section 5).
-   - The entry gets ROB entry `tail`. If it writes a register, `RAT[Rd] = tail`. If it sets flags, `RAT[FLAGS] = tail`.
-   - Each source is read from the register file if it is not renamed. If it is renamed and ready it comes from the ROB. If its producer is on the CDB in this cycle it comes from the CDB. Otherwise the RS stores the tag and waits.
-   - A branch saves a copy of the RAT (its checkpoint).
-   - Entries with nothing to execute (LDI, NOP, JMP, HLT) are complete at once.
-   - Dispatch stalls if the ROB or the needed reservation station is full.
-3. Wake-up. Every cycle, each RS entry compares its waiting tags with the CDB tag and copies the value on a match.
-4. Issue (out of order). Each reservation station picks its oldest ready entry using its age matrix (section 8).
-5. Execute.
-   - ALU: 1 cycle. A branch or fused pair also computes taken / not taken.
-   - MUL/DIV: 9 cycles, one operation at a time.
-   - Load/store: 2 stages. Loads check older stores first (section 7).
-6. Write-back. Results wait in a small output register for the CDB. The oldest one wins.
-7. Commit (in order, 1 entry per cycle). When the ROB head is ready it writes the register file, flags or memory. It frees its RAT entry if that entry still points at it. A branch also trains the predictor. A fused entry retires two instructions.
+1. Fetch reads `pc` and `pc + 1` and predicts jumps and branches in the same cycle.
+2. Dispatch gives the instruction a ROB entry and renames its destination register and FLAGS to that entry. A source comes from the register file or the ROB or the CDB. If it is not ready the reservation station stores the tag and waits.
+3. Each reservation station issues its oldest ready entry.
+4. The result goes on the CDB and wakes up the entries waiting for that tag. If two results are ready the older one goes first.
+5. Commit happens in order. Registers, flags and memory change only at this point.
 
-## 4. Flag renaming
+## FLAGS renaming
 
-Every ALU instruction in this ISA sets all five flags. Without renaming, FLAGS would be one register written by almost every instruction:
-- each `BEQ`/`BNE` would have to wait until every older flag setter had finished
-- consecutive ALU instructions would conflict on who writes FLAGS last (WAW).
+Every ALU instruction in this ISA writes all five flags. Without renaming a branch has to wait for every older ALU instruction. With FLAGS in the rename table each instruction makes its own copy of the flags and a branch waits only for the CMP it needs. Turning this off costs 63% more cycles.
 
-With FLAGS in the RAT, every flag-setter produces a new FLAGS version tagged with its ROB entry. A branch depends only on the instruction whose flags it reads, normally the `CMP` just before it.
+## Fusion
 
-Measured with everything else in v2 turned on: switching flag renaming off makes the core need 63% more cycles (geomean). It then needs more cycles than the in-order pipeline on 6 of 8 benchmarks. It is still the most important single feature of this core.
+Most loops end with CMP or DEC followed by BNE. The two are merged into one entry. The ALU finds the result and the branch direction in the same cycle. Dispatch and commit handle one entry per cycle so fusion is what allows an IPC above 1. Turning it off costs 14% more cycles.
 
-## 5. Macro-op fusion
+## Branch prediction
 
-Almost every loop in this ISA ends in `CMP Rx, Ry` + `BNE` or `DEC Rx` + `BNE`. The branch only needs the flags of the instruction right before it. So v2 fuses a flag-setting ALU op (not MUL/DIV) with a directly following `BEQ`/`BNE`:
-- One ROB entry and one RS_ALU entry hold both.
-- The ALU computes the result and flags. The branch direction comes from that ZF in the same cycle.
-- The fused branch needs no FLAGS operand, so it never waits on the flags rename.
-- At commit the entry retires two instructions.
-
-Dispatch and commit are one entry per cycle, so fusion is the only way this core gets past one instruction per cycle. `alu_loop` reaches IPC 1.21 and `pattern` 1.33. Turning fusion off costs 14% more cycles (geomean).
-
-## 6. Branch prediction and recovery
-
-Prediction at fetch. v1 predicted at dispatch with static BTFN, so every taken branch cost one bubble. v2 predicts in the fetch cycle, so a correctly predicted taken branch costs nothing.
-
-The predictor. Static BTFN is wrong on forward branches that are usually taken. A bimodal table (one 2-bit counter per branch) learns each branch's bias. gshare indexes its table with `pc XOR global history` so it can learn patterns. All of them were measured.
-
-| Predictor | `sort` mispredicts | `count_gt` | `pattern` |
+| Predictor | `sort` mispredicts | `count_gt` mispredicts | `pattern` mispredicts |
 |---|---|---|---|
-| static BTFN | 116 | 27 | 76 |
-| bimodal | 77 | 25 | 27 |
-| gshare | 88 | 35 | 4 |
-| tournament (default) | 75 | 27 | 4 |
+| Static BTFN | 116 | 27 | 76 |
+| Bimodal | 77 | 25 | 27 |
+| Gshare | 88 | 35 | 4 |
+| Tournament | 75 | 27 | 4 |
 
-Neither bimodal nor gshare wins everywhere. `sort` and `count_gt` branch on data, where history only adds aliasing. `pattern` has a branch that repeats every 4 iterations, which only history can see. The tournament keeps both tables plus a chooser that learns, per branch, which one to trust. It is best or within two mispredicts of the best on every benchmark.
+Bimodal is better when the branch depends on data. Gshare is better when the branch follows a pattern. The tournament predictor has a third table that picks between them for each branch.
 
-The history is updated speculatively at fetch. Each branch carries the history it used, so after a mispredict the history is repaired to that value plus the real outcome. The tables are trained at commit, with committed outcomes only.
+Every branch saves a copy of the rename table at dispatch. If the prediction was wrong the core restores that copy as soon as the branch executes and removes the younger instructions. This saves only 1.3% of the cycles because the ROB has only 8 entries.
 
-Recovery at execute. v1 waited until a mispredicted branch reached the ROB head and then flushed everything. v2 recovers as soon as the branch executes:
-- When a branch dispatches it saves a checkpoint of the RAT.
-- The RS entry also stores the prediction and the pc to resume at if the prediction is wrong. The ALU compares the real direction with the prediction and registers the result, so recovery starts from a flip-flop.
-- Recovery then:
-  - restores the RAT from the checkpoint. A register stays renamed only if its producer is still in flight after this cycle's commit. The others read the register file
-  - squashes every RS entry, unit output and MUL/DIV operation younger than the branch
-  - sets `tail` to the entry after the branch and fixes `count`
-  - clears the fetch queue, repairs the history and refetches.
-- Older instructions keep executing and committing in the same cycle.
+## Loads and stores
 
-On these benchmarks the gain is small (1.3% geomean). The ROB has only 8 entries and the pipeline is short, so a mispredicted branch reaches the head soon anyway. It matters more on `count_gt` and `sort`, where mispredicts are frequent.
+Stores write memory at commit. A store puts its address in the ROB as soon as it is known. A load then checks all the older stores.
 
-## 7. Memory ordering
+| Older stores | What the load does |
+|---|---|
+| An address is still unknown | Waits |
+| No match | Reads the RAM |
+| One match | Takes the data from that store |
+| Two or more matches | Waits |
 
-Stores still write memory only at commit, so branch recovery stays precise. What changed is when a load may go.
+Address FF is the input port and is never forwarded. Without this check the core needs 5.5% more cycles over all benchmarks and 25% more on `scale`.
 
-- v1 (`MEMDEP = 0`): a load waits until no older store is left in the ROB.
-- v2: a store's address is recorded in its ROB entry as soon as it is known. For `ST` that is at dispatch. For `STR` it is when its address register is ready, even if the data is not. A load then checks every older store, all ROB slots in parallel:
-  - An older store has an unknown address. The load waits.
-  - No older store goes to the same address. The load reads RAM.
-  - Exactly one older store goes to the same address. The load takes its data once it is ready (store-to-load forwarding).
-  - Two or more go to the same address. The load waits. This is rare and much cheaper in logic than finding the youngest one.
-  - Address `0xFF` (input port) is never forwarded. Stores to it are ignored, so a load must read the switches.
+## Clock speed
 
-This check is the deepest logic in the core (4 loads x 8 ROB slots x an 8-bit compare). So it runs one cycle ahead. Each cycle it checks every load in RS_LS and registers the answer. The pick then uses last cycle's answer. This is safe because the answer for a waiting load can only become more permissive. An unknown store address becomes known and store data becomes ready. No older store can appear later. The one thing that can change is that a store commits. Its data stays in its ROB entry for at least one more cycle and it is in RAM anyway. So the forwarded value is still right.
+The first design of this core ran at 31.0 MHz on the Lattice ECP5. I fixed the slowest path one step at a time. The numbers are from placement seed 1.
 
-Disambiguation saves 5.5% of the cycles overall and 17% on `scale`, where every iteration stores to one array and loads from another.
+| Change | Fmax |
+|---|---|
+| First design | 31.0 MHz |
+| Load/store unit split into 2 stages | 38.2 MHz |
+| Older stores checked in parallel | 44.4 MHz |
+| Mispredict found in the ALU stage | 46.2 MHz |
+| Age matrix to pick the oldest ready entry | 51.5 MHz |
+| Unused flush logic at commit removed | 57.2 MHz |
+| Store check registered one cycle early | 62.9 MHz |
 
-## 8. Making it fast: Fmax
+The age matrix keeps one bit for each pair of entries that tells which one is older. It replaces subtracting ROB ages. The median over 3 seeds is 65.8 MHz.
 
-Cycles are only half of performance. A core is only faster if cycles / Fmax goes down. Every core was placed and routed on a Lattice ECP5 with the open source tools Yosys and nextpnr (`synth/`) because Quartus was not available in that environment. The critical path was found and fixed and the run was repeated. All numbers below are seed 1 and the README reports medians over 3 seeds.
-
-| Step | Critical path after the step | Fmax |
-|---|---|---|
-| v2 features, first version | pick oldest load → address mux → 254-byte RAM read → forward mux | 31.0 MHz |
-| 2-stage load/store unit (`LSPIPE`) | pick load → scan older stores in age order → address | 38.2 MHz |
-| check older stores in parallel, by ROB slot | CDB arbitration → is this a mispredicted branch? → recovery | 44.4 MHz |
-| prediction and resume pc kept in the RS, mispredict registered after the ALU | pick oldest ready ALU op (age compares) → ALU → flags | 46.2 MHz |
-| age-matrix pick in all three reservation stations | commit-time flush logic (never used when `EARLY = 1`) | 51.5 MHz |
-| remove commit flush when `EARLY = 1` | core loop, or the older-store scan → pick → address (depends on placement) | 57.2 MHz |
-| store check registered, used one cycle later (section 7) | wake-up → pick → ALU → flags (the core loop) | 62.9 MHz |
-
-Over 3 placement seeds the last step moved the median from 55.5 to 65.8 MHz. The 2-stage load/store unit and the registered store check are the only steps that cost cycles: 2.7% and up to 5% on the memory-heavy kernels. Every other step changed no cycle counts at all.
-
-Age matrix. Each RS entry keeps one bit for every other entry that says "that one is older than me". When an entry dispatches its row is set to the current busy entries. Its bit in every other row is cleared. The oldest ready entry is then the ready entry with no older ready entry. This is one AND-OR instead of subtracting and comparing ROB ages.
-
-## 9. Trace: `mul_loop` with N = 4
-
-Program:
+## Trace of `mul_loop` with N = 4
 
 ```
 03 loop: LDI R2, 7
-04       MUL R2, R1    ; 9-cycle unit
-05       ADD R0, R2    ; needs the MUL result
-06       INC R1        ; independent
-07       CMP R1, R3    ; fused with the BNE below
+04       MUL R2, R1
+05       ADD R0, R2
+06       INC R1
+07       CMP R1, R3
 08       BNE loop
 ```
 
-From `tb_trace_ooo` (t = ROB tag, CDB = broadcast value, `+br` = fused entry retiring its branch too):
+In the trace `t` is the ROB tag and `+br` means the entry also retires its branch.
 
 ```
 cyc | dispatch (pc:instr ->tag) | issue            | CDB     | commit        | ROB
@@ -184,40 +125,15 @@ cyc | dispatch (pc:instr ->tag) | issue            | CDB     | commit        | R
  31 | 09:90fe ->t2             |                  |         | t5 pc 03      | 5
 ```
 
-What to notice:
-- Cycle 8: `CMP R1, R3` and `BNE loop` dispatch as one entry (t7).
-- Cycle 9: the next iteration's `LDI` dispatches right after it. The `BNE` was predicted taken at fetch, so there is no bubble.
-- Cycles 8–11: `INC` and the fused `CMP+BNE` run while the `MUL` (t4) is busy.
-- Cycle 10: the second `MUL` (t1) dispatches while the first still owns the old `R2`. Renaming gives each its own entry.
-- Cycle 16: the second `MUL` starts the cycle after the unit frees, so the multiplier never sits idle. The loop runs at the unit's limit, about 10 cycles per iteration.
-- Cycle 29: the loop-exit branch (t1) was predicted taken but falls through. It recovers right away, while six older entries, including the third `MUL`, are still in flight and committing. With `EARLY = 0` it would wait to reach the ROB head first.
-- Cycle 30: the fused entry t4 retires two instructions in one cycle.
+- INC and the fused CMP and BNE finish while the first MUL is still running.
+- The second MUL is dispatched in cycle 10 while the first one still owns the old R2.
+- The second MUL starts in cycle 16 which is right after the unit gets free.
+- The last branch is predicted wrong and is corrected in cycle 29 while older instructions are still in flight.
 
-## 10. Design choices and limitations
+## Limitations
 
-| Choice | Why | Cost |
-|---|---|---|
-| Single CDB, oldest first | simple and never starves the instruction the head waits for | at most 1 result per cycle |
-| 1-wide dispatch and commit | fits a Cyclone II and fusion recovers some width | IPC ≤ 1 per entry, ≤ 2 with fusion |
-| Unpipelined 9-cycle MUL/DIV | small | `mul_loop` and `muldiv_mix` stay MUL/DIV-bound (top-down: 40–50% of slots) |
-| No speculative loads past unknown store addresses | never needs a replay | a load waits for every older `STR` address |
-| Two matching older stores block a load | one-hot forwarding mux, no age priority | rare stalls |
-| RAM with asynchronous read and reset-to-zero (ISA rule) | keeps the ISA simple | RAM built from flip-flops, not block RAM |
-
-Natural next steps:
-- a pipelined multiplier or a second MUL/DIV unit (the top-down chart shows this is now the limit on two benchmarks)
-- speculative loads with a store set predictor
-- 2-wide dispatch and commit
-- splitting pick and execute to raise Fmax past the in-order pipeline.
-
-## 11. Questions you should be able to answer
-
-1. Why is a ROB needed if Tomasulo already handles dependencies? Registers and memory must change in program order, so a mispredicted branch can be undone and HLT stops at the exact instruction.
-2. After recovery at execute, why check that a checkpointed tag is still in flight? Between the branch's dispatch and its execution, the producer may have committed. Its value is then in the register file and the tag may be reused. (Test: mutant "RAT restored without in-flight check".)
-3. Why must the unit output registers be squashed on recovery? A younger load sitting in the load/store pipe would otherwise broadcast later with a tag that now belongs to a new instruction. (Caught by the invariant checker, not by end-state comparison.)
-4. Why can't a fused pair include MUL? The branch direction comes from the ALU's ZF in the same cycle. MUL/DIV runs in another unit for 9 cycles.
-5. Why does recovery start from the ALU output register and not the CDB? Checking the CDB meant arbitration → ROB lookup → recovery in one cycle, which was the critical path.
-6. Why does gshare lose to bimodal on `sort`? Its swap branch depends on the data, not on history. Mixing history into the index spreads one branch over many counters. Each one then learns more slowly.
-7. What limits `mul_loop`? The single unpipelined MUL/DIV unit: 9 cycles plus the CDB handshake, about 10 cycles per iteration.
-8. Why is the out-of-order core slower than the pipeline on `hist` in run time? `hist` is a chain of read and write operations on the same few bytes. So there is little independent work to reorder. The core needs about as many cycles as the pipeline and its clock on the Lattice FPGA is about 6% slower.
-9. Why is it safe to use last cycle's store check? While a load waits, its check can only change from "wait" to "go" (addresses and data only become known). The exception, a store committing, is harmless: its value is in RAM and still in its ROB entry.
+- Only one result per cycle on the CDB
+- One entry dispatched and committed per cycle
+- MUL/DIV is not pipelined and limits `mul_loop` and `muldiv_mix`
+- A load waits if any older store address is unknown
+- The data RAM uses flip-flops because it is read asynchronously and cleared on reset

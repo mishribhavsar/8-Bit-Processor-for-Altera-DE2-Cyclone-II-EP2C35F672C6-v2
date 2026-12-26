@@ -3,20 +3,20 @@ digraph ooo {
   node [shape=box, fontname="Helvetica", fontsize=11, height=0.5];
   edge [fontname="Helvetica", fontsize=9, arrowsize=0.7];
 
-  ROM    [label="Instruction ROM\n256 x 16, 2 read ports"];
-  BP     [label="Tournament predictor\nbimodal + gshare + chooser\n3 x 64 x 2-bit", style=filled, fillcolor="#dbe8f5"];
-  FETCH  [label="Fetch, 2 / cycle\npredict JMP, BEQ/BNE\n4-entry fetch queue", style=filled, fillcolor="#dbe8f5"];
-  DISP   [label="Decode + fuse + rename\nALU op + BEQ/BNE -> 1 entry\nRAT: R0-R3, FLAGS\nRAT checkpoint per branch", style=filled, fillcolor="#dbe8f5"];
+  ROM    [label="Instruction ROM\n256 x 16"];
+  BP     [label="Tournament predictor\nbimodal and gshare", style=filled, fillcolor="#dbe8f5"];
+  FETCH  [label="Fetch 2 per cycle\n4 entry queue", style=filled, fillcolor="#dbe8f5"];
+  DISP   [label="Decode, fuse, rename\nRAT for R0 to R3 and FLAGS\nRAT copy for each branch", style=filled, fillcolor="#dbe8f5"];
   RSA    [label="RS_ALU (4)\nage matrix"];
   RSM    [label="RS_MD (2)\nage matrix"];
-  RSL    [label="RS_LS (4)\nage matrix\nstore-address check", style=filled, fillcolor="#dbe8f5"];
+  RSL    [label="RS_LS (4)\nage matrix\nstore address check", style=filled, fillcolor="#dbe8f5"];
   ALU    [label="ALU\n1 cycle"];
   MD     [label="MUL/DIV\n9 cycles"];
   LS     [label="Load / store\n2 stages\nforwarding", style=filled, fillcolor="#dbe8f5"];
-  CDB    [label="CDB\n1 result / cycle\noldest first", style=filled, fillcolor="#e8e8e8"];
-  ROB    [label="Reorder buffer\n8 entries (param.)"];
-  COMMIT [label="Commit, in order\nfused entry retires 2"];
-  ARCH   [label="Register file 4 x 8\nFLAGS\nData RAM 256 x 8, I/O"];
+  CDB    [label="CDB\n1 result per cycle", style=filled, fillcolor="#e8e8e8"];
+  ROB    [label="Reorder buffer\n8 entries"];
+  COMMIT [label="Commit\nin order"];
+  ARCH   [label="Registers\nFLAGS\nData RAM"];
 
   {rank=same; RSA; RSM; RSL;}
   {rank=same; ALU; MD; LS;}
@@ -29,9 +29,9 @@ digraph ooo {
   CDB -> ROB;
   ROB -> COMMIT -> ARCH;
   DISP -> ROB [constraint=false];
-  CDB -> RSA [style=dashed, constraint=false, xlabel="wake-up"];
+  CDB -> RSA [style=dashed, constraint=false, xlabel="wake up                    "];
   CDB -> RSM [style=dashed, constraint=false];
   CDB -> RSL [style=dashed, constraint=false];
-  ALU -> FETCH [style=dashed, color="#2a6db0", constraint=false, xlabel="mispredict: restore RAT,\nsquash younger, redirect"];
-  COMMIT -> BP [style=dashed, constraint=false, xlabel="train"];
+  ALU -> FETCH [style=dashed, color="#2a6db0", constraint=false, xlabel="wrong branch  \n\n\n"];
+  COMMIT -> BP [style=dashed, constraint=false, xlabel="\n\ntrain"];
 }
