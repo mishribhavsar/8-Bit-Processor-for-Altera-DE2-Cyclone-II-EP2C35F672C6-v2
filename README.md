@@ -13,14 +13,16 @@ The first version of this project is [here](https://github.com/mishribhavsar/8-B
 
 ## Out-of-order core
 
-<img src="docs/images/out_of_order_core.png" alt="Out-of-order core" width="620">
-
 - 8 entry reorder buffer with 3 reservation stations and one common data bus
 - Registers and FLAGS are both renamed to remove WAR and WAW hazards
 - Tournament branch predictor made of a bimodal table and a gshare table
 - A flag setting ALU instruction such as CMP is fused with the BEQ or BNE right after it
 - A wrong branch is corrected at execute using a saved copy of the rename table
 - Loads check the address of older stores and take the data directly when it matches
+
+Simulation of `mul_loop` in GTKWave. `md_busy` stays high for 9 cycles during the MUL and the ALU keeps issuing other instructions in that time. `commit_tag` shows that they still commit in order.
+
+![mul_loop waveform](docs/images/mul_loop_waveform.png)
 
 The design is explained in [docs/ooo_design.md](docs/ooo_design.md).
 
