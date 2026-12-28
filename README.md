@@ -41,13 +41,13 @@ The out-of-order core takes 1.39x fewer cycles than the pipeline over 8 benchmar
 | `mul_loop` | 598 | 1687 | 1007 | 1002 | 0.60 | 1.68x |
 | `muldiv_mix` | 895 | 2875 | 1997 | 1992 | 0.45 | 1.44x |
 
-![Speedup over the pipeline](docs/images/speedup.png)
+Simulation of `pattern` in GTKWave with both cores running the same program. The pipeline finishes in 1079 cycles and the out-of-order core finishes in 548.
+
+![pattern waveform](docs/images/pattern_waveform.png)
 
 `hist` is slightly slower than the pipeline because it keeps reading and writing the same few bytes and leaves very little to reorder. `mul_loop` and `muldiv_mix` are limited by the 9 cycle MUL/DIV unit.
 
 I also turned off one feature at a time to see how much each one helps. FLAGS renaming matters the most. Without it the core needs 63% more cycles.
-
-![Ablation](docs/images/ablation.png)
 
 ### Area and clock speed
 
@@ -64,7 +64,7 @@ These numbers are from Yosys and nextpnr for a Lattice ECP5 and are only meant t
 
 The 3 stage pipeline was also taken from Verilog to GDSII with the open source Sky130 PDK. The flow uses Yosys and OpenROAD with KLayout for the DRC and Magic with Netgen for the LVS.
 
-![Layout of the pipeline](docs/images/pipeline_layout.png)
+![Layout of the pipeline in KLayout](docs/images/pipeline_layout.png)
 
 | | |
 |---|---|
