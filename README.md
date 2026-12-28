@@ -123,13 +123,4 @@ Every core is checked against an instruction level reference model each time an 
 
 Run everything with Icarus Verilog using `./sim/run_iverilog.sh`. For ModelSim use `do run_modelsim.do` from the `sim` folder. The fault injection is in `sim/run_mutations.py`.
 
-## Running on the DE2 board
-
-1. Open `quartus/processor.qpf` in Quartus II 13.0 SP1 and compile it.
-2. Program the board in JTAG mode with `output_files/processor.sof`.
-3. Set SW[7:0] to 10 and press KEY[0] to reset. Then set SW[17] to 1.
-4. All three cores should stop with LEDR showing 0x37 which is 55.
-
-KEY[1] steps the clock once when SW[17] is 0.
-
 The v2 core has been tested only in simulation so far and not on the physical board.
