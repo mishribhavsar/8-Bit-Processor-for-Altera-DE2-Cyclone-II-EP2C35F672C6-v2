@@ -1,0 +1,146 @@
+[INFO RCX-0431] Defined process_corner X with ext_model_index 0
+[INFO RCX-0029] Defined extraction corner X
+[INFO RCX-0008] extracting parasitics of processor_pipe ...
+[INFO RCX-0435] Reading extraction model file sky130A/libs.tech/openlane/rules.openrcx.sky130A.nom.calibre ...
+[INFO RCX-0436] RC segment generation processor_pipe (max_merge_res 50.0) ...
+[INFO RCX-0040] Final 45394 rc segments
+[INFO RCX-0439] Coupling Cap extraction processor_pipe ...
+[INFO RCX-0440] Coupling threshhold is 0.1000 fF, coupling capacitance less than 0.1000 fF will be grounded.
+[INFO RCX-0043] 89330 wires to be extracted
+[INFO RCX-0442] 49% completion -- 44597 wires have been extracted
+[INFO RCX-0442] 100% completion -- 89330 wires have been extracted
+[INFO RCX-0045] Extract 9537 nets, 54931 rsegs, 54931 caps, 110804 ccs
+[INFO RCX-0015] Finished extracting processor_pipe.
+[INFO RCX-0016] Writing SPEF ...
+[INFO RCX-0443] 9537 nets finished
+[INFO RCX-0017] Finished writing SPEF ...
+=== corner tt
+max_delay/setup group clk
+
+                                     Required  Actual
+Endpoint                               Delay   Delay   Slack
+------------------------------------------------------------
+_11400_/D (sky130_fd_sc_hd__dfxtp_4)   16.17    8.95    7.22 (MET)
+
+min_delay/hold group clk
+
+                                     Required  Actual
+Endpoint                               Delay   Delay   Slack
+------------------------------------------------------------
+_13291_/D (sky130_fd_sc_hd__dfxtp_1)    1.68    1.97    0.29 (MET)
+
+=== corner ss
+max_delay/setup group clk
+
+                                     Required  Actual
+Endpoint                               Delay   Delay   Slack
+------------------------------------------------------------
+_11400_/D (sky130_fd_sc_hd__dfxtp_4)   17.25   16.90    0.35 (MET)
+
+min_delay/hold group clk
+
+                                     Required  Actual
+Endpoint                               Delay   Delay   Slack
+------------------------------------------------------------
+_13329_/D (sky130_fd_sc_hd__dfxtp_1)    3.15    3.70    0.55 (MET)
+
+=== corner ff
+max_delay/setup group clk
+
+                                     Required  Actual
+Endpoint                               Delay   Delay   Slack
+------------------------------------------------------------
+retire_valid (output)                  11.75    3.72    8.03 (MET)
+
+min_delay/hold group clk
+
+                                     Required  Actual
+Endpoint                               Delay   Delay   Slack
+------------------------------------------------------------
+_13291_/D (sky130_fd_sc_hd__dfxtp_1)    1.16    1.31    0.15 (MET)
+
+=== worst path ss
+Startpoint: _11393_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: _11400_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+Corner: ss
+
+  Delay    Time   Description
+---------------------------------------------------------
+   0.00    0.00   clock clk (rise edge)
+   2.88    2.88   clock network delay (propagated)
+   0.00    2.88 ^ _11393_/CLK (sky130_fd_sc_hd__dfxtp_4)
+   1.11    3.99 ^ _11393_/Q (sky130_fd_sc_hd__dfxtp_4)
+   0.75    4.74 ^ _05672_/X (sky130_fd_sc_hd__and3_2)
+   0.21    4.95 v _05674_/Y (sky130_fd_sc_hd__nor4_4)
+   0.39    5.34 v repeater370/X (sky130_fd_sc_hd__clkbuf_2)
+   0.43    5.77 v repeater369/X (sky130_fd_sc_hd__clkbuf_2)
+   0.43    6.20 v repeater368/X (sky130_fd_sc_hd__clkbuf_2)
+   0.41    6.61 v repeater367/X (sky130_fd_sc_hd__clkbuf_2)
+   0.39    7.00 v repeater366/X (sky130_fd_sc_hd__clkbuf_2)
+   0.39    7.39 v repeater353/X (sky130_fd_sc_hd__clkbuf_2)
+   0.41    7.80 v repeater352/X (sky130_fd_sc_hd__clkbuf_2)
+   0.40    8.20 v repeater351/X (sky130_fd_sc_hd__clkbuf_2)
+   0.41    8.60 v repeater350/X (sky130_fd_sc_hd__clkbuf_2)
+   0.41    9.02 v repeater349/X (sky130_fd_sc_hd__clkbuf_2)
+   0.40    9.42 v repeater348/X (sky130_fd_sc_hd__clkbuf_2)
+   0.38    9.80 v repeater347/X (sky130_fd_sc_hd__clkbuf_2)
+   0.39   10.18 v repeater346/X (sky130_fd_sc_hd__clkbuf_2)
+   0.36   10.55 ^ _07992_/Y (sky130_fd_sc_hd__a22oi_1)
+   0.30   10.85 v _07994_/Y (sky130_fd_sc_hd__a21oi_1)
+   1.10   11.95 ^ _08001_/Y (sky130_fd_sc_hd__nor4_1)
+   0.74   12.68 ^ repeater134/X (sky130_fd_sc_hd__buf_1)
+   0.38   13.06 v _08015_/Y (sky130_fd_sc_hd__o22ai_1)
+   0.38   13.44 ^ _08016_/Y (sky130_fd_sc_hd__nor2_1)
+   0.35   13.80 v _08141_/Y (sky130_fd_sc_hd__nand3_1)
+   0.72   14.52 ^ _08142_/Y (sky130_fd_sc_hd__a21oi_1)
+   0.51   15.03 v _08143_/Y (sky130_fd_sc_hd__o21ai_1)
+   0.23   15.27 ^ _08144_/Y (sky130_fd_sc_hd__o211ai_1)
+   0.21   15.48 v _08145_/Y (sky130_fd_sc_hd__o21ai_1)
+   0.73   16.21 v _08146_/X (sky130_fd_sc_hd__mux2_2)
+   0.46   16.67 ^ _08150_/Y (sky130_fd_sc_hd__o211ai_1)
+   0.23   16.90 v _08151_/Y (sky130_fd_sc_hd__a21oi_1)
+   0.00   16.90 v _11400_/D (sky130_fd_sc_hd__dfxtp_4)
+          16.90   data arrival time
+
+  15.00   15.00   clock clk (rise edge)
+   2.80   17.80   clock network delay (propagated)
+  -0.25   17.55   clock uncertainty
+   0.00   17.55   clock reconvergence pessimism
+          17.55 ^ _11400_/CLK (sky130_fd_sc_hd__dfxtp_4)
+  -0.30   17.25   library setup time
+          17.25   data required time
+---------------------------------------------------------
+          17.25   data required time
+         -16.90   data arrival time
+---------------------------------------------------------
+           0.35   slack (MET)
+
+
+tns 0.00
+max slew
+
+Pin                                    Limit    Slew   Slack
+------------------------------------------------------------
+_07212_/Y                               1.49    1.51   -0.02 (VIOLATED)
+_07214_/B1                              1.50    1.51   -0.01 (VIOLATED)
+ant_155/DIODE                           1.50    1.51   -0.01 (VIOLATED)
+
+max capacitance
+
+Pin                                    Limit     Cap   Slack
+------------------------------------------------------------
+_07212_/Y                               0.04    0.04   -0.00 (VIOLATED)
+
+Group                  Internal  Switching    Leakage      Total
+                          Power      Power      Power      Power
+----------------------------------------------------------------
+Sequential             6.38e-03   2.68e-04   1.91e-08   6.65e-03  27.1%
+Combinational          1.26e-02   5.23e-03   4.59e-08   1.79e-02  72.9%
+Macro                  0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+Pad                    0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+----------------------------------------------------------------
+Total                  1.90e-02   5.50e-03   6.50e-08   2.45e-02 100.0%
+                          77.6%      22.4%       0.0%
+Design area 123521 u^2 67% utilization.

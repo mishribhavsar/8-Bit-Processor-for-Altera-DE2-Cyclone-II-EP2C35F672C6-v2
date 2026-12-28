@@ -1,0 +1,9 @@
+read_verilog ../rtl/ALU.v ../rtl/Controlunit.v ../rtl/Register.v ../rtl/data_mem.v ../rtl/memory.v ../rtl/muldiv.v ../rtl/pc.v ../rtl/processor_pipe.v
+synth -top processor_pipe -flatten
+dfflibmap -liberty LIBERTY
+abc -D 10000 -liberty LIBERTY
+hilomap -singleton -hicell sky130_fd_sc_hd__conb_1 HI -locell sky130_fd_sc_hd__conb_1 LO
+splitnets
+opt_clean -purge
+tee -o ../out/synth.rpt stat -liberty LIBERTY
+write_verilog -noattr -noexpr -nohex -nodec ../out/synth.v

@@ -60,6 +60,29 @@ I also turned off one feature at a time to see how much each one helps. FLAGS re
 
 These numbers are from Yosys and nextpnr for a Lattice ECP5 and are only meant to compare the cores with each other. The Cyclone II numbers will be different. Fmax is the median of 3 runs. At these clock speeds v2 is 1.30x faster than the pipeline in run time.
 
+### Layout of the pipeline on Sky130
+
+The 3 stage pipeline was also taken from Verilog to GDSII with the open source Sky130 PDK. The flow uses Yosys and OpenROAD with KLayout for the DRC and Magic with Netgen for the LVS.
+
+![Layout of the pipeline](docs/images/pipeline_layout.png)
+
+| | |
+|---|---|
+| Clock | 15 ns (66.7 MHz) |
+| Setup slack at 100 °C and 1.60 V | 0.35 ns |
+| Hold slack at −40 °C and 1.95 V | 0.15 ns |
+| Cells after synthesis | 7814 |
+| Flip flops | 2257 |
+| Die | 454.5 µm × 454.5 µm |
+| DRC and antenna violations | 0 |
+| LVS | match |
+
+Most of the flip flops are the 254 byte data memory. The final gates were simulated on 12 inputs and gave the correct sum each time.
+
+This is only the core without pads or metal fill and it has not been fabricated. The program is fixed in the ROM during synthesis. One net is above the slew limit by 0.02 ns at the slow corner.
+
+The scripts and reports are in [asic](asic).
+
 ## Instruction set
 
 ```
