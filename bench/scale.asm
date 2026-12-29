@@ -1,4 +1,4 @@
-; scale.asm -- b[i] = 3 * a[i] + b[i-1]  (a = 1..N, prefix sum of the scaled array)
+; b[i] = 3 * a[i] + b[i-1]  (a = 1..N, prefix sum of the scaled array)
 ;   every iteration stores, and the next iteration's load is to a different
 ;   address, so a load only has to wait for older stores if it cannot tell
         .equ IN   0xFF

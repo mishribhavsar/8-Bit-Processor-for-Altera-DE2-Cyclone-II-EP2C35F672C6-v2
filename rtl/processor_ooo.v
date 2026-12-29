@@ -1,26 +1,26 @@
 `timescale 1ns/1ps
-// Out-of-order core: Tomasulo with a reorder buffer
-//   - 2-wide fetch into a 4-entry fetch queue; JMP and BEQ/BNE predicted at fetch
+// Out-of-order core, Tomasulo with a reorder buffer
+//   2 wide fetch into a 4 entry fetch queue; JMP and BEQ/BNE predicted at fetch
 //     (static BTFN, bimodal, gshare or a McFarling tournament of the two)
-//   - RAT renames R0-R3 and FLAGS (flags renamed like a 5th register)
-//   - a flag-setting ALU op followed by BEQ/BNE is fused into one ROB entry
-//   - RS_ALU (4) -> ALU, RS_MD (2) -> MUL/DIV, RS_LS (4) -> 2-stage load/store unit
-//   - one CDB per cycle, oldest result first; in-order commit
-//   - mispredict recovery at execute from per-branch RAT checkpoints
-//   - stores write memory at commit; a load checks the addresses of older
+//   RAT renames R0..R3 and FLAGS (flags renamed like a 5th register)
+//   a flag setting ALU op followed by BEQ/BNE is fused into one ROB entry
+//   RS_ALU (4) for ALU, RS_MD (2) for MUL/DIV, RS_LS (4) for 2-stage load/store unit
+//   one CDB per cycle, oldest result first; in-order commit
+//   mispredict recovery at execute from per branch RAT checkpoints
+//   stores write memory at commit; a load checks the addresses of older
 //     stores and takes forwarded data from a matching one
 module processor_ooo #(
     parameter PROGRAM_FILE = "../mem/program.hex",
-    // 1: FLAGS is renamed like a register.
-    // 0: ablation - a branch may not dispatch while an older flag-setter is in flight.
+    // 1 = FLAGS is renamed like a register.
+    // 0 = ablation, a branch may not dispatch while an older flag setter is in flight.
     parameter FLAG_RENAME  = 1,
     parameter ROB          = 8,   // reorder buffer entries (power of 2, >= 4)
-    parameter FUSE         = 1,   // 1: ALU op + BEQ/BNE dispatch, execute and retire as one entry
-    parameter BPRED        = 3,   // 0: static BTFN, 1: bimodal, 2: gshare, 3: tournament (bimodal + gshare + chooser)
-    parameter EARLY        = 1,   // 1: recover when the branch executes, 0: when it commits
-    parameter MEMDEP       = 1,   // 1: store-address check + forwarding, 0: loads wait for older stores to commit
-    parameter LSPIPE       = 1,   // 1: load/store unit takes two stages (select + address, then RAM read)
-    parameter PB           = 6,   // each predictor table: 2^PB two-bit counters
+    parameter FUSE         = 1,   // 1 = ALU op + BEQ/BNE dispatch, execute and retire as one entry
+    parameter BPRED        = 3,   // 0 = static BTFN, 1 = bimodal, 2 = gshare, 3 = tournament (bimodal + gshare + chooser)
+    parameter EARLY        = 1,   // 1 = recover when the branch executes, 0 = when it commits
+    parameter MEMDEP       = 1,   // 1 = store address check + forwarding, 0 = loads wait for older stores to commit
+    parameter LSPIPE       = 1,   // 1 = load/store unit takes two stages (select + address, then RAM read)
+    parameter PB           = 6,   // each predictor table, 2^PB two-bit counters
     parameter GH           = 6    // global history bits (2 <= GH <= PB)
 ) (
     input         clk,
@@ -45,21 +45,21 @@ module processor_ooo #(
     localparam PN = 1 << PB;
     integer i, r;
 
-    // ======================= opcodes ========================================
+    // opcodes
     localparam OP_MUL = 5'h0D, OP_DIV = 5'h0E, OP_NOP = 5'h0F, OP_LDI = 5'h10,
                OP_LD  = 5'h11, OP_ST  = 5'h12, OP_LDR = 5'h13, OP_STR = 5'h14,
                OP_JMP = 5'h15, OP_BEQ = 5'h16, OP_BNE = 5'h17;
 
-    // ======================= architectural state ============================
+    // architectural state
     reg  [4:0]  aflags;                     // committed {AF, OF, CF, PF, ZF}
     reg         halted_r;
 
-    // ======================= fetch and prediction ===========================
+    // fetch and prediction
     reg  [7:0]  pc;
     reg  [GH-1:0] ghr;
     reg  [1:0]  pht_b [0:PN-1];             // bimodal, indexed by pc
     reg  [1:0]  pht_g [0:PN-1];             // gshare, indexed by pc ^ history
-    reg  [1:0]  pht_c [0:PN-1];             // chooser, indexed by pc (>= 2: trust gshare)
+    reg  [1:0]  pht_c [0:PN-1];             // chooser, indexed by pc (2 or more trusts gshare)
     reg  [7:0]  fq_pc [0:3];
     reg  [15:0] fq_in [0:3];
     reg         fq_pr [0:3];                // predicted taken
@@ -97,7 +97,7 @@ module processor_ooo #(
     wire          r1 = j1 | p1;
     wire          f_go = (fq_n <= 3'd2) && !stop_fetch;
 
-    // ======================= decode (fetch-queue head) =======================
+    // decode (fetch queue head)
     wire [1:0]  fq_h1    = fq_h + 2'd1;
     wire        fb_valid = (fq_n != 3'd0);
     wire [7:0]  fb_pc    = fq_pc[fq_h];
@@ -131,7 +131,7 @@ module processor_ooo #(
     wire [7:0]  d_bpc    = d_fuse ? fb_pc + 8'd1 : fb_pc;
     wire        d_pred   = d_fuse ? fq_pr[fq_h1] : fq_pr[fq_h];
 
-    // ======================= ROB ============================================
+    // ROB
     reg         rob_ready   [0:ROB-1];
     reg  [7:0]  rob_pc      [0:ROB-1];
     reg  [15:0] rob_instr   [0:ROB-1];
@@ -157,11 +157,11 @@ module processor_ooo #(
     reg  [TW-1:0] head, tail;
     reg  [TW:0]   count;
 
-    // ======================= RAT (R0-R3, FLAGS = 4) ==========================
+    // RAT (R0..R3, FLAGS = 4)
     reg           rat_busy [0:4];
     reg  [TW-1:0] rat_tag  [0:4];
 
-    // ======================= reservation stations ===========================
+    // reservation stations
     // operand A = Rd value, B = Rs value, F = flags (unfused branches only)
     reg         ra_busy [0:3];  reg [TW-1:0] ra_tag [0:3];  reg [4:0] ra_op [0:3];
     reg         ra_ar   [0:3];  reg [7:0] ra_av  [0:3];  reg [TW-1:0] ra_aq [0:3];
@@ -169,8 +169,8 @@ module processor_ooo #(
     reg         ra_fr   [0:3];  reg [4:0] ra_fv  [0:3];  reg [TW-1:0] ra_fq [0:3];
     reg         ra_fu   [0:3];  reg       ra_fe  [0:3];  // fused, fused branch is BEQ
     reg         ra_pr   [0:3];  reg [7:0] ra_rp  [0:3];  // predicted taken, pc to resume at if wrong
-    // age matrices: bit j of xx_old[i] = entry j is older than entry i
-    // (Sassone et al., ISCA 2007) -> oldest-ready pick without age compares
+    // age matrices, bit j of xx_old[i] = entry j is older than entry i
+    // (Sassone et al., ISCA 2007), picks the oldest ready entry without age compares
     reg  [3:0]  ra_old  [0:3];
     reg  [1:0]  rm_old  [0:1];
     reg  [3:0]  rl_old  [0:3];
@@ -184,21 +184,21 @@ module processor_ooo #(
     reg         rl_br   [0:3];  reg [7:0] rl_bv  [0:3];  reg [TW-1:0] rl_bq [0:3];
     reg  [7:0]  rl_imm  [0:3];
 
-    // ======================= functional-unit output registers ===============
+    // functional unit output registers
     reg         alu_o_v;  reg [TW-1:0] alu_o_tag;  reg [7:0] alu_o_val;
     reg  [4:0]  alu_o_flg; reg alu_o_taken;
     reg         alu_o_br;  reg alu_o_pr;  reg [7:0] alu_o_rp;   // branch, its prediction, correct pc if wrong
     reg         ls_o_v;   reg [TW-1:0] ls_o_tag;   reg [7:0] ls_o_val;
     reg  [7:0]  ls_o_addr; reg [7:0] ls_o_data;
     reg         ls_m_v;   reg [TW-1:0] ls_m_tag;   reg [7:0] ls_m_addr, ls_m_data, ls_m_hd;
-    reg         ls_m_hit;                           // LSPIPE: between address and RAM read
+    reg         ls_m_hit;                           // LSPIPE, between address and RAM read
 
     wire          md_busy, md_done;
     wire [7:0]    md_y;
     wire [4:0]    md_flg;
     wire [TW-1:0] md_tag;
 
-    // ======================= register file (architectural) ==================
+    // register file (architectural)
     wire [7:0]  arf_a, arf_b;
     wire        c_fire;                     // commit this cycle
 
@@ -223,7 +223,7 @@ module processor_ooo #(
         age = t - h;
     endfunction
 
-    // ======================= CDB arbitration (oldest first) =================
+    // CDB arbitration (oldest first)
     reg          cdb_v;
     reg [TW-1:0] cdb_tag;
     reg [7:0]    cdb_val, cdb_addr, cdb_data;
@@ -253,7 +253,7 @@ module processor_ooo #(
         end
     end
 
-    // ======================= dispatch: operand lookup =======================
+    // dispatch, operand lookup
     reg          sa_r, sb_r, sf_r;
     reg [7:0]    sa_v, sb_v;
     reg [4:0]    sf_v;
@@ -293,7 +293,7 @@ module processor_ooo #(
         end
     end
 
-    // ======================= free RS slots ==================================
+    // free RS slots
     reg       ra_free_v, rm_free_v, rl_free_v;
     reg [1:0] ra_free, rl_free;
     reg       rm_free;
@@ -306,7 +306,7 @@ module processor_ooo #(
         for (i = 3; i >= 0; i = i - 1) if (!rl_busy[i]) begin rl_free_v = 1'b1; rl_free = i; end
     end
 
-    // ======================= commit =========================================
+    // commit
     wire          c_ok      = (count != 0) && rob_ready[head] && !halted_r;
     assign        c_fire    = en & c_ok;
     wire          c_mispred = rob_br[head] && (rob_taken[head] != rob_pred[head]);
@@ -319,7 +319,7 @@ module processor_ooo #(
     wire [1:0]    c_c       = pht_c[c_ib];
     wire [TW-1:0] head_n    = head + {{(TW-1){1'b0}}, c_fire};
 
-    // ======================= recovery at execute ============================
+    // recovery at execute
     // starts as soon as the ALU output register holds a mispredicted branch
     wire          er        = (EARLY != 0) && alu_o_v && alu_o_br && (alu_o_taken != alu_o_pr) && !flush;
     wire [TW-1:0] er_tag    = alu_o_tag;
@@ -337,20 +337,20 @@ module processor_ooo #(
         end
     end
 
-    // ======================= dispatch =======================================
+    // dispatch
     wire d_space = d_is_alu ? ra_free_v : d_is_md ? rm_free_v : d_is_ls ? rl_free_v : 1'b1;
     wire d_flag_wait = (FLAG_RENAME == 0) && d_br && rat_busy[4];
     wire d_fire  = en && fb_valid && !stop_fetch && !halted_r && !rec &&
                    (count != ROB) && d_space && !d_flag_wait;
 
-    // ======================= issue selection (oldest ready) =================
+    // issue selection (oldest ready)
     reg          ra_sel_v, rm_sel_v, rl_sel_v;
     reg [1:0]    ra_sel, rl_sel;
     reg          rm_sel;
     reg [3:0]    ra_rdy, rl_rdy, rl_hit, ra_bsy, rl_bsy;
     reg [1:0]    rm_rdy, rm_bsy;
     reg [TW-1:0] l_fi;
-    reg [3:0]    rl_ok, rl_go_q, rl_fh_q;       // store check, registered: used one cycle later
+    reg [3:0]    rl_ok, rl_go_q, rl_fh_q;       // store check, registered, used one cycle later
     reg [TW-1:0] rl_fi_q [0:3];
     reg [TW-1:0] rl_fi [0:3];
     reg [TW-1:0] la;
@@ -366,7 +366,7 @@ module processor_ooo #(
             l_st = (rl_op[i] == OP_ST) || (rl_op[i] == OP_STR);
             l_a  = (rl_op[i] == OP_LDR || rl_op[i] == OP_STR) ? rl_bv[i] : rl_imm[i];
             la   = age(rl_tag[i], head);
-            // every ROB slot is checked in parallel: an older store with an
+            // every ROB slot is checked in parallel, an older store with an
             // unknown address blocks the load; one older store to the same
             // address forwards its data (when ready); two of them block
             l_unk = 1'b0; l_h = 1'b0; l_two = 1'b0; l_hrdy = 1'b0; l_fi = {TW{1'b0}};
@@ -382,7 +382,7 @@ module processor_ooo #(
             rl_ok[i]  = rl_busy[i] && rl_ar[i] && rl_br[i] && !(l_unk || l_two || (l_h && !l_hrdy));
             rl_hit[i] = l_h;
             rl_fi[i]  = l_fi;
-            // the pick uses last cycle's check: the check only gets more permissive
+            // the pick uses last cycle's check, the check only gets more permissive
             // over time, and a forwarded store's data stays in its ROB entry
             rl_rdy[i] = rl_busy[i] && rl_ar[i] && rl_br[i] && (l_st || rl_go_q[i]);
         end
@@ -409,7 +409,7 @@ module processor_ooo #(
     wire ls_m_go   = (LSPIPE != 0) && ls_m_v && (!ls_o_v || g_ls) && !rec;
     wire ls_issue  = rl_sel_v && !rec && ((LSPIPE != 0) ? (!ls_m_v || ls_m_go) : (!ls_o_v || g_ls));
 
-    // ---- ALU unit ----
+    // ALU unit
     wire [4:0] x_op = ra_op[ra_sel];
     wire [7:0] x_y;
     wire       x_zf, x_pf, x_cf, x_of, x_af;
@@ -421,7 +421,7 @@ module processor_ooo #(
     wire x_taken = ra_fu[ra_sel] ? (ra_fe[ra_sel] ? x_zf : ~x_zf)
                                  : ((x_op == OP_BEQ) ? ra_fv[ra_sel][0] : ~ra_fv[ra_sel][0]);
 
-    // ---- MUL/DIV unit ----
+    // MUL/DIV unit
     muldiv #(.TW(TW)) MD_inst (
         .clk(clk), .rst(rst), .en(en), .flush(flush | md_kill),
         .start(md_issue), .is_div(rm_op[rm_sel] == OP_DIV),
@@ -430,7 +430,7 @@ module processor_ooo #(
         .busy(md_busy), .done(md_done), .result(md_y), .flags(md_flg), .tag(md_tag)
     );
 
-    // ---- load/store unit ----
+    // load/store unit
     wire [4:0] l_op   = rl_op[rl_sel];
     wire [7:0] l_addr = (l_op == OP_LDR || l_op == OP_STR) ? rl_bv[rl_sel] : rl_imm[rl_sel];
     wire [7:0] l_rdata;
@@ -442,7 +442,7 @@ module processor_ooo #(
         .io_in(io_in), .io_out(io_out)
     );
 
-    // ======================= sequential update ==============================
+    // sequential update
     always @(posedge clk) begin
         if (rst) begin
             pc <= 8'h00; ghr <= {GH{1'b0}};
@@ -463,7 +463,7 @@ module processor_ooo #(
             rl_go_q <= flush ? 4'd0 : rl_ok;
             rl_fh_q <= rl_hit;
             for (i = 0; i < 4; i = i + 1) rl_fi_q[i] <= rl_fi[i];
-            // -------------------- commit --------------------
+            // commit
             if (c_fire) begin
                 if (rob_wr_flg[head]) aflags <= rob_flg[head];
                 if (rob_halt[head])   halted_r <= 1'b1;
@@ -484,7 +484,7 @@ module processor_ooo #(
             end
 
             if (flush) begin
-                // -------------------- recovery at commit (EARLY = 0) --------------------
+                // recovery at commit (EARLY = 0)
                 head <= {TW{1'b0}}; tail <= {TW{1'b0}}; count <= {(TW+1){1'b0}};
                 for (i = 0; i < ROB; i = i + 1) begin rob_ready[i] <= 1'b0; rob_store[i] <= 1'b0; end
                 for (i = 0; i < 5; i = i + 1) rat_busy[i] <= 1'b0;
@@ -495,7 +495,7 @@ module processor_ooo #(
                 ghr <= {rob_gh[head][GH-2:0], rob_taken[head]};
                 pc <= c_target;
             end else begin
-                // -------------------- CDB write-back + wakeup --------------------
+                // CDB write back + wakeup
                 if (cdb_v) begin
                     rob_ready[cdb_tag]   <= 1'b1;
                     rob_val[cdb_tag]     <= cdb_val;
@@ -521,7 +521,7 @@ module processor_ooo #(
                     end
                 end
 
-                // -------------------- issue --------------------
+                // issue
                 if (alu_issue) begin
                     ra_busy[ra_sel] <= 1'b0;
                     alu_o_v <= 1'b1; alu_o_tag <= ra_tag[ra_sel];
@@ -555,7 +555,7 @@ module processor_ooo #(
                 end else if (g_ls)
                     ls_o_v <= 1'b0;
 
-                // -------------------- dispatch --------------------
+                // dispatch
                 if (d_fire) begin
                     rob_ready[tail]   <= d_none;
                     rob_pc[tail]      <= fb_pc;
@@ -612,7 +612,7 @@ module processor_ooo #(
                 end
                 count <= count + {{TW{1'b0}}, d_fire} - {{TW{1'b0}}, c_fire};
 
-                // -------------------- fetch --------------------
+                // fetch
                 fq_h <= fq_h + (d_fire ? (d_fuse ? 2'd2 : 2'd1) : 2'd0);
                 if (f_go) begin
                     fq_pc[fq_t] <= pc;  fq_in[fq_t] <= i0;  fq_pr[fq_t] <= p0;  fq_gh[fq_t] <= ghr;
@@ -632,7 +632,7 @@ module processor_ooo #(
                 fq_n <= fq_n - (d_fire ? (d_fuse ? 3'd2 : 3'd1) : 3'd0)
                              + (f_go ? (r0 ? 3'd1 : 3'd2) : 3'd0);
 
-                // -------------------- recovery at execute --------------------
+                // recovery at execute
                 if (er) begin
                     tail  <= er_tag + {{(TW-1){1'b0}}, 1'b1};
                     count <= {1'b0, er_age} + {{TW{1'b0}}, 1'b1} - {{TW{1'b0}}, c_fire};
@@ -658,7 +658,7 @@ module processor_ooo #(
         end
     end
 
-    // ======================= observation ====================================
+    // observation
     assign {af, of, cf, pf, zf} = aflags;
     assign pc_out        = pc;
     assign retire_valid  = c_fire;

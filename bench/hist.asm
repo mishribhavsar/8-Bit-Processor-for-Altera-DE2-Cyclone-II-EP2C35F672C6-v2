@@ -1,5 +1,5 @@
-; hist.asm -- 8-bin histogram of N pseudo-random bytes
-;   read-modify-write of the same bins: true memory dependences through RAM
+; 8 bin histogram of N pseudo random bytes
+;   read modify write of the same bins, true memory dependences through RAM
         .equ IN   0xFF
         .equ OUT  0xFE
         .equ ARR  0x40

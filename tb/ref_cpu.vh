@@ -1,8 +1,6 @@
-// -----------------------------------------------------------------------------
-// ref_cpu.vh  --  instruction-level reference model of the ISA (testbench only)
+// instruction level reference model of the ISA (testbench only)
 //   Include after ref_model.vh. Executes one instruction per call to
 //   model_step, written straight from the ISA table (no pipeline, no RTL).
-// -----------------------------------------------------------------------------
 reg [15:0] m_rom [0:255];      // program
 reg [7:0]  m_mem [0:255];      // data memory (0xFE/0xFF are I/O, see below)
 reg [7:0]  m_r   [0:3];
@@ -57,7 +55,7 @@ task model_step;
         if (op <= 5'h0E) begin                       // ALU group
             r = ref_alu(op[3:0], m_r[d], m_r[s]);
             m_flags = r[12:8];
-            if (op != 5'h06) m_r[d] = r[7:0];        // CMP: flags only
+            if (op != 5'h06) m_r[d] = r[7:0];        // CMP, flags only
             m_pc = m_pc + 1;
         end else begin
             case (op)

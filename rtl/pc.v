@@ -1,5 +1,5 @@
 `timescale 1ns/1ps
-// 8-bit program counter: loads pc_next when enabled
+// 8-bit program counter, loads pc_next when enabled
 module pc (
     input            clk,
     input            rst,

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""isasim.py -- instruction-level simulator of the ISA (same semantics as tb/ref_cpu.vh).
+"""instruction level simulator of the ISA (same semantics as tb/ref_cpu.vh).
 
-usage: python3 isasim.py program.hex [input] [--trace] [--dump lo hi]
+usage python3 isasim.py program.hex [input] [--trace] [--dump lo hi]
 Prints the output port, registers, instruction count and branch statistics.
 """
 import sys

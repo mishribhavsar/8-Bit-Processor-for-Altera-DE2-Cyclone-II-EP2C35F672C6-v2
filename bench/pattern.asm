@@ -1,5 +1,5 @@
-; pattern.asm -- microbenchmark: a branch whose outcome repeats every 4 iterations
-;   (taken when i mod 4 = 0). A per-branch counter keeps guessing "not taken";
+; microbenchmark, a branch whose outcome repeats every 4 iterations
+;   (taken when i mod 4 = 0). A per branch counter keeps guessing "not taken";
 ;   global history sees the pattern.
         .equ IN   0xFF
         .equ OUT  0xFE

@@ -1,8 +1,6 @@
 `timescale 1ns/1ps
-// -----------------------------------------------------------------------------
-// seg7_hex.v  --  hex digit to 7-segment, active-low (DE2 HEX0..HEX7)
+// hex digit to 7-segment, active low (DE2 HEX0..HEX7)
 //   seg[0]=a (top) ... seg[6]=g (middle)
-// -----------------------------------------------------------------------------
 module seg7_hex (
     input      [3:0] hex,
     output reg [6:0] seg

@@ -1,4 +1,4 @@
-"""gate netlist with power pins -> SPICE for LVS. Usage: v2spice.py netlist.v cells.spice ef.spice... out.spice"""
+"""converts the gate netlist with power pins to SPICE for LVS. Usage v2spice.py netlist.v cells.spice ef.spice... out.spice"""
 import re, sys
 v, *libs, out = sys.argv[1:]
 ports, lib = {}, ''

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# All self-checking testbenches with Icarus Verilog. Exits non-zero on any failure.
+# All self checking testbenches with Icarus Verilog. Exits nonzero on any failure.
 #   ./run_iverilog.sh          unit tests, three cores, benchmarks, board wrapper
 #   ./run_iverilog.sh --all    also every out-of-order configuration (run_matrix.sh)
 set -e

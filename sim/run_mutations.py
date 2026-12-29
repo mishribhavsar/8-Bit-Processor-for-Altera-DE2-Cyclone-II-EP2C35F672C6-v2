@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""run_mutations.py -- fault injection for the out-of-order core.
+"""fault injection for the out-of-order core.
 
 Each mutant plants one bug in a copy of rtl/processor_ooo.v and runs tb_cpu
 (biased random + template stress programs, invariant checks). A mutant is
 "killed" when the testbench reports FAIL. Every mutant here must be killed.
 
-usage: python3 run_mutations.py [-j jobs]
+usage python3 run_mutations.py [-j jobs]
 """
 import concurrent.futures as cf
 import os

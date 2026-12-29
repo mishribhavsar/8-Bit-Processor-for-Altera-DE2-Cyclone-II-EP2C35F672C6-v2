@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # place and route one core (with its instruction ROM and data RAM) on a Lattice
-# ECP5-45F (speed 6) and report the register-to-register Fmax
-# usage: fmax.sh top "param settings" label [seed]
+# ECP5-45F (speed 6) and report the register to register Fmax
+# usage fmax.sh top "param settings" label [seed]
 top=$1; params=$2; label=$3; seed=${4:-1}
 R=../rtl
 cp=""; [ -n "$params" ] && cp="chparam $params $top;"

@@ -1,4 +1,4 @@
-# 8-Bit Out-of-Order RISC Processor
+# 8-Bit Processor for Altera DE2 Cyclone II EP2C35F672C6 v2
 
 An 8-bit RISC processor in Verilog HDL with a 16-bit instruction encoding. It has 25 instructions and 5 flags. The same instruction set is built in three ways. There is a single cycle core, a 3 stage pipeline and an out-of-order core based on Tomasulo. All three run side by side in the board wrapper for the Altera DE2.
 
@@ -13,12 +13,12 @@ The first version of this project is [here](https://github.com/mishribhavsar/8-B
 
 ## Out-of-order core
 
-- 8 entry reorder buffer with 3 reservation stations and one common data bus
-- Registers and FLAGS are both renamed to remove WAR and WAW hazards
-- Tournament branch predictor made of a bimodal table and a gshare table
-- A flag setting ALU instruction such as CMP is fused with the BEQ or BNE right after it
-- A wrong branch is corrected at execute using a saved copy of the rename table
-- Loads check the address of older stores and take the data directly when it matches
+* 8 entry reorder buffer with 3 reservation stations and one common data bus
+* Registers and FLAGS are both renamed to remove WAR and WAW hazards
+* Tournament branch predictor made of a bimodal table and a gshare table
+* A flag setting ALU instruction such as CMP is fused with the BEQ or BNE right after it
+* A wrong branch is corrected at execute using a saved copy of the rename table
+* Loads check the address of older stores and take the data directly when it matches
 
 Simulation of `mul_loop` in GTKWave. `md_busy` stays high for 9 cycles during the MUL and the ALU keeps issuing other instructions in that time. `commit_tag` shows that they still commit in order.
 
@@ -116,10 +116,10 @@ Addresses 00 to FD are RAM. FE is the output port and FF is the input port.
 
 Every core is checked against an instruction level reference model each time an instruction retires.
 
-- 1,300 random programs on each core
-- All input combinations of the ALU and the MUL/DIV unit
-- Checks on the internal state of the out-of-order core in every clock cycle
-- 16 faults injected into the out-of-order core one at a time and the testbench caught all 16
+* 1,300 random programs on each core
+* All input combinations of the ALU and the MUL/DIV unit
+* Checks on the internal state of the out-of-order core in every clock cycle
+* 16 faults injected into the out-of-order core one at a time and the testbench caught all 16
 
 Run everything with Icarus Verilog using `./sim/run_iverilog.sh`. For ModelSim use `do run_modelsim.do` from the `sim` folder. The fault injection is in `sim/run_mutations.py`.
 

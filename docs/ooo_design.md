@@ -125,15 +125,15 @@ cyc | dispatch (pc:instr ->tag) | issue            | CDB     | commit        | R
  31 | 09:90fe ->t2             |                  |         | t5 pc 03      | 5
 ```
 
-- INC and the fused CMP and BNE finish while the first MUL is still running.
-- The second MUL is dispatched in cycle 10 while the first one still owns the old R2.
-- The second MUL starts in cycle 16 which is right after the unit gets free.
-- The last branch is predicted wrong and is corrected in cycle 29 while older instructions are still in flight.
+* INC and the fused CMP and BNE finish while the first MUL is still running.
+* The second MUL is dispatched in cycle 10 while the first one still owns the old R2.
+* The second MUL starts in cycle 16 which is right after the unit gets free.
+* The last branch is predicted wrong and is corrected in cycle 29 while older instructions are still in flight.
 
 ## Limitations
 
-- Only one result per cycle on the CDB
-- One entry dispatched and committed per cycle
-- MUL/DIV is not pipelined and limits `mul_loop` and `muldiv_mix`
-- A load waits if any older store address is unknown
-- The data RAM uses flip-flops because it is read asynchronously and cleared on reset
+* Only one result per cycle on the CDB
+* One entry dispatched and committed per cycle
+* MUL/DIV is not pipelined and limits `mul_loop` and `muldiv_mix`
+* A load waits if any older store address is unknown
+* The data RAM uses flip-flops because it is read asynchronously and cleared on reset

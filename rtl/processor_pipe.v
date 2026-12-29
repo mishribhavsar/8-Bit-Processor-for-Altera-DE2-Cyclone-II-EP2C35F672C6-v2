@@ -1,8 +1,8 @@
 `timescale 1ns/1ps
-// 3-stage pipelined core: IF | ID | EX
-//   - EX -> ID forwarding for register operands (no load-use stall)
-//   - JMP resolved in ID (1 bubble), BEQ/BNE resolved in EX (2 bubbles if taken)
-//   - pipeline stalls while MUL/DIV runs in EX; HLT freezes the pipeline
+// 3-stage pipelined core, IF, ID and EX
+//   EX to ID forwarding for register operands (no load use stall)
+//   JMP resolved in ID (1 bubble), BEQ/BNE resolved in EX (2 bubbles if taken)
+//   pipeline stalls while MUL/DIV runs in EX; HLT freezes the pipeline
 module processor_pipe #(
     parameter PROGRAM_FILE = "../mem/program.hex"
 ) (
@@ -22,7 +22,7 @@ module processor_pipe #(
     output        zf, pf, cf, of, af,
     output [31:0] regs_flat
 );
-    // =========================== IF ==========================================
+    // IF
     reg  [7:0]  pc_f;
     wire [15:0] instr_f;
 
@@ -33,7 +33,7 @@ module processor_pipe #(
     reg  [7:0]  pc_d;
     reg  [15:0] instr_d;
 
-    // =========================== ID ==========================================
+    // ID
     wire [3:0] alu_op_d;
     wire [1:0] rd_d, rs_d, wb_sel_d;
     wire [7:0] imm_d;
@@ -49,11 +49,11 @@ module processor_pipe #(
     );
 
     wire [7:0] rf_a, rf_b;          // register file read data
-    wire [7:0] wb_data_e;           // EX-stage write-back value (bypass source)
+    wire [7:0] wb_data_e;           // EX stage write back value (bypass source)
     wire       rf_we_e;             // EX stage writes a register this cycle
     wire [1:0] rd_e;
 
-    // EX -> ID bypass
+    // EX to ID bypass
     wire fwd_a = rf_we_e && rd_used_d && (rd_e == rd_d);
     wire fwd_b = rf_we_e && rs_used_d && (rd_e == rs_d);
     wire [7:0] opa_d = fwd_a ? wb_data_e : rf_a;
@@ -65,7 +65,7 @@ module processor_pipe #(
     reg  [15:0] instr_e;
     reg  [7:0]  opa_e, opb_e;
 
-    // =========================== EX ==========================================
+    // EX
     wire [3:0] alu_op_e;
     wire [1:0] rs_e, wb_sel_e;
     wire [7:0] imm_e;
@@ -97,7 +97,7 @@ module processor_pipe #(
         .io_in(io_in), .io_out(io_out)
     );
 
-    // multi-cycle MUL / DIV (structural/latency hazard -> stall)
+    // multi-cycle MUL / DIV (stall the pipeline)
     wire       is_md_e = valid_e && (instr_e[15:11] == 5'h0D || instr_e[15:11] == 5'h0E);
     wire       md_busy, md_done;
     wire [7:0] md_y;
@@ -135,7 +135,7 @@ module processor_pipe #(
     end
     assign {af, of, cf, pf, zf} = flags;
 
-    // =========================== control hazards =============================
+    // control hazards
     wire br_taken_e = valid_e & ((beq_e & zf) | (bne_e & ~zf));
     wire flush_e    = br_taken_e;                             // squash IF + ID
     wire [7:0] target_e = imm_e;
@@ -148,7 +148,7 @@ module processor_pipe #(
         else if (en && halt_now)         halted_r <= 1'b1;
     end
 
-    // =========================== pipeline registers ==========================
+    // pipeline registers
     always @(posedge clk) begin
         if (rst) begin
             pc_f    <= 8'h00;
@@ -165,12 +165,12 @@ module processor_pipe #(
             else if (flush_d) pc_f <= imm_d;
             else              pc_f <= pc_f + 8'd1;
 
-            // IF -> ID
+            // IF to ID
             valid_d <= ~(flush_e | flush_d);
             pc_d    <= pc_f;
             instr_d <= instr_f;
 
-            // ID -> EX
+            // ID to EX
             valid_e <= valid_d & ~flush_e;
             pc_e    <= pc_d;
             instr_e <= instr_d;
@@ -179,7 +179,7 @@ module processor_pipe #(
         end
     end
 
-    // =========================== observation =================================
+    // observation
     assign pc_out       = pc_f;
     assign retire_valid = en & valid_e & ~halted_r & ~md_stall;
     assign retire_pc    = pc_e;

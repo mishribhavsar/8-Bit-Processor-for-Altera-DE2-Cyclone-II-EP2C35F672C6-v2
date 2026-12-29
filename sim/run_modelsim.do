@@ -1,6 +1,6 @@
-# ModelSim / ModelSim-Altera: run all self-checking testbenches.
-#   GUI:   cd to sim/, then in the transcript:  do run_modelsim.do
-#   Batch: vsim -c -do run_modelsim.do
+# ModelSim / ModelSim Altera, run all self checking testbenches.
+#   GUI    cd to sim/, then in the transcript, do run_modelsim.do
+#   Batch  vsim -c -do run_modelsim.do
 # Working directory must be sim/ so "../mem/program.hex" resolves.
 
 # tb_cpu reads the template stress programs from stress.hex
@@ -10,7 +10,7 @@ if {[file exists work]} { vdel -lib work -all }
 vlib work
 set RTL {../rtl/ALU.v ../rtl/pc.v ../rtl/muldiv.v ../rtl/Controlunit.v ../rtl/Register.v ../rtl/memory.v
          ../rtl/data_mem.v ../rtl/processor.v ../rtl/processor_pipe.v ../rtl/processor_ooo.v}
-# all out-of-order configurations and the v1 baseline: run_bench.sh / run_matrix.sh (Icarus)
+# all out-of-order configurations and the v1 baseline, run_bench.sh / run_matrix.sh (Icarus)
 
 # 1) exhaustive ALU check (~1M vectors)
 vlog -work work +incdir+../tb ../rtl/ALU.v ../tb/tb_alu.v
@@ -52,7 +52,7 @@ vsim -c work.tb_de2_top
 run -all
 quit -sim
 
-# 5) waveforms: pipelined core running the demo program
+# 5) waveforms, pipelined core running the demo program
 #    (for the out-of-order core use +define+OOO and add /tb_cpu/dut/head, tail,
 #     count, cdb_v, cdb_tag, rec, d_fuse)
 vlog -work work +incdir+../tb +define+PIPE {*}$RTL ../tb/tb_cpu.v

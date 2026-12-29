@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""make_tables.py -- markdown tables for the README from sim/bench.csv,
+"""markdown tables for the README from sim/bench.csv,
 synth/fmax.csv (median over seeds) and synth/area.csv.
 
-usage: python3 tools/make_tables.py      (run from the repository root)
+usage python3 tools/make_tables.py      (run from the repository root)
 """
 import csv
 import math

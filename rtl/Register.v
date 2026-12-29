@@ -1,5 +1,5 @@
 `timescale 1ns/1ps
-// Register file: 4 x 8-bit (R0-R3), 2 read ports, 1 write port, sync reset
+// Register file, 4 x 8-bit (R0..R3), 2 read ports, 1 write port, sync reset
 module Register (
     input         clk,
     input         rst,        // synchronous, active high

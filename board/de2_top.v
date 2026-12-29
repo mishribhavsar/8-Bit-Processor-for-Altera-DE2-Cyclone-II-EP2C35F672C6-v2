@@ -1,30 +1,27 @@
 `timescale 1ns/1ps
-// -----------------------------------------------------------------------------
-// de2_top.v  --  board wrapper for the Altera DE2 (Cyclone II EP2C35F672C6)
+// board wrapper for the Altera DE2 (Cyclone II EP2C35F672C6)
 //
 //   All three cores (single-cycle, 3-stage pipeline, out-of-order) run side
-//   by side on the same program, clock enable and input port, so you can
-//   step them together and compare.
+//   by side on the same program, clock enable and input port.
 //
 //   Controls
 //     KEY[0]      reset (hold)
-//     KEY[1]      single step: one clock for all cores
+//     KEY[1]      single step, one clock for all cores
 //     SW[17]      0 = step mode (KEY[1]),  1 = run mode (~2 clocks/s)
-//     SW[16:15]   displays show  00: single-cycle  01: pipelined  1x: out-of-order
-//     SW[14:13]   register shown on HEX1-0 (R0..R3)
+//     SW[16:15]   displays show  00 = single-cycle  01 = pipelined  1x = out-of-order
+//     SW[14:13]   register shown on HEX1..0 (R0..R3)
 //     SW[7:0]     input port (address 0xFF)
 //
 //   Displays (for the selected core)
-//     HEX7-6      PC (fetch address)
-//     HEX5-2      instruction in the last stage (OoO: ROB head), "----" if empty
-//     HEX1-0      selected register
+//     HEX7..6      PC (fetch address)
+//     HEX5..2      instruction in the last stage (OoO, ROB head), dashes if empty
+//     HEX1..0      selected register
 //     LEDR[7:0]   output port (address 0xFE)
 //     LEDR[16:15] selected core           LEDR[17]  HLT reached
 //     LEDG[0..4]  ZF PF CF OF AF
 //     LEDG[5]     forwarding (pipe) / CDB broadcast (OoO)
 //     LEDG[6]     flush (pipe) / mispredict recovery (OoO)
 //     LEDG[7]     run mode            LEDG[8]  blinks on every clock step
-// -----------------------------------------------------------------------------
 module de2_top #(
     parameter TICK_DIV = 50_000,        // 1 kHz key sampling at 50 MHz
     parameter RUN_DIV  = 25_000_000     // ~2 Hz in run mode
@@ -36,17 +33,17 @@ module de2_top #(
     output [17:0] LEDR,
     output [6:0]  HEX0, HEX1, HEX2, HEX3, HEX4, HEX5, HEX6, HEX7
 );
-    // ---------------- reset synchroniser ----------------
+    // reset synchroniser
     reg [1:0] rst_sync = 2'b11;
     always @(posedge CLOCK_50) rst_sync <= {rst_sync[0], ~KEY[0]};
     wire rst = rst_sync[1];
 
-    // ---------------- 1 kHz sample tick (debounce) ----------------
+    // 1 kHz sample tick (debounce)
     reg [31:0] tick_cnt = 0;
     wire       tick = (tick_cnt == TICK_DIV - 1);
     always @(posedge CLOCK_50) tick_cnt <= tick ? 0 : tick_cnt + 1;
 
-    // ---------------- KEY[1] step ----------------
+    // KEY[1] step
     reg [1:0] key1_sync = 2'b11;
     reg       key1_q = 1'b1, key1_qq = 1'b1;
     always @(posedge CLOCK_50) begin
@@ -58,7 +55,7 @@ module de2_top #(
     end
     wire step_pulse = tick & key1_qq & ~key1_q;      // one cycle per press
 
-    // ---------------- run mode ----------------
+    // run mode
     reg [31:0] run_cnt = 0;
     wire       run_tick = (run_cnt == RUN_DIV - 1);
     always @(posedge CLOCK_50) run_cnt <= run_tick ? 0 : run_cnt + 1;
@@ -73,7 +70,7 @@ module de2_top #(
 
     wire step_en = ~rst & (run_mode ? run_tick : step_pulse);
 
-    // ---------------- the three cores ----------------
+    // the three cores
     wire [7:0]  out_s, out_p, out_o, pc_s, pc_p, pc_o, rpc_s, rpc_p, rpc_o;
     wire [15:0] ir_s, ir_p, ir_o;
     wire        rv_s, rv_p, rv_o, h_s, h_p, h_o, ev_s, ev_p, ev_o;
@@ -105,7 +102,7 @@ module de2_top #(
         .regs_flat(regs_o)
     );
 
-    // ---------------- display mux ----------------
+    // display mux
     wire [7:0]  pc    = (sel == 2'd2) ? pc_o   : (sel == 2'd1) ? pc_p   : pc_s;
     wire [15:0] ir    = (sel == 2'd2) ? ir_o   : (sel == 2'd1) ? ir_p   : ir_s;
     wire        valid = (sel == 2'd2) ? ev_o   : (sel == 2'd1) ? ev_p   : ev_s;
@@ -126,7 +123,7 @@ module de2_top #(
         endcase
     end
 
-    // ---------------- activity LED ----------------
+    // activity LED
     reg [22:0] blink = 0;
     always @(posedge CLOCK_50)
         if (step_en)          blink <= 23'd5_000_000;
@@ -135,7 +132,7 @@ module de2_top #(
     assign LEDG = {(blink != 0), run_mode, flush, fwd, flags};
     assign LEDR = {halt, sel, 7'd0, out};
 
-    // ---------------- 7-segment ----------------
+    // 7-segment
     localparam [6:0] DASH = 7'b0111111;
     wire [6:0] s7, s6, s5, s4, s3, s2, s1, s0;
     seg7_hex h7 (.hex(pc[7:4]),        .seg(s7));

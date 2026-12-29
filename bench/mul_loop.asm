@@ -1,4 +1,4 @@
-; mul_loop.asm -- latency-bound loop: acc = sum of 7*i, i = 1..N-1
+; latency bound loop, acc = sum of 7*i, i = 1..N-1
 ; Each iteration's MUL is independent of the previous one; only the ADD
 ; into the accumulator depends on it. An in-order pipeline stalls for the
 ; full MUL latency every iteration; the out-of-order core keeps fetching,

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""plot_results.py -- README figures from sim/bench.csv, synth/fmax.csv, synth/area.csv
+"""README figures from sim/bench.csv, synth/fmax.csv, synth/area.csv
 
-usage: python3 tools/plot_results.py      (run from the repository root)
+usage python3 tools/plot_results.py      (run from the repository root)
 """
 import csv
 import math

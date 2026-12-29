@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""asm.py -- two-pass assembler for the 8-bit RISC processor (16-bit instructions).
+"""two pass assembler for the 8-bit RISC processor (16-bit instructions).
 
-Syntax (';' starts a comment, mnemonics/registers are case-insensitive)
+Syntax (';' starts a comment, mnemonics/registers are case insensitive)
     label:                      define a label (code address)
     .equ NAME value             define a constant
     ADD Rd, Rs                  ADD SUB AND OR XOR CMP MUL DIV   (Rd <- Rd op Rs)
@@ -13,14 +13,14 @@ Syntax (';' starts a comment, mnemonics/registers are case-insensitive)
     STR Rd, [Rs]                M[Rs] <- Rd
     JMP target / BEQ target / BNE target
     NOP / HLT
-Numbers: 42, 0x2A, 0b101010, or a .equ name / label.
-I/O: address 0xFF reads the input port, 0xFE is the output port.
+Numbers can be 42, 0x2A, 0b101010, or a .equ name / label.
+I/O address 0xFF reads the input port, 0xFE is the output port.
 
 Encoding
     R-type  [15:11] op  [10:9] Rd  [8:7] Rs  [6:0] 0
     I-type  [15:11] op  [10:9] Rd  [8]   0   [7:0] imm8
 
-usage: python3 asm.py program.asm program.hex
+usage python3 asm.py program.asm program.hex
 """
 import re
 import sys
@@ -88,7 +88,7 @@ def tokenize(lines):
 
 def assemble(lines):
     symbols, items, pc = {}, [], 0
-    # pass 1: addresses and symbols
+    # pass 1, addresses and symbols
     for n, label, mnem, args, src in tokenize(lines):
         try:
             if label:
@@ -110,7 +110,7 @@ def assemble(lines):
     if pc > ROM_WORDS:
         sys.exit(f"program has {pc} instructions; ROM holds {ROM_WORDS}")
 
-    # pass 2: encode
+    # pass 2, encode
     words, listing = [], []
     for n, addr, mnem, args, src in items:
         try:

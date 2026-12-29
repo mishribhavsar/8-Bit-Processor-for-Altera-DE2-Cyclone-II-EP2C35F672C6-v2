@@ -1,19 +1,17 @@
-// -----------------------------------------------------------------------------
-// tb_bench.v  --  cycle counts of the three cores on the benchmark suite
+// cycle counts of the three cores on the benchmark suite
 //   For each benchmark the reference model computes the expected final state
 //   (output port, registers, all of RAM); every core must match it.
 //   The out-of-order core is built with the configuration given by the P_*
 //   defines (sim/run_bench.sh runs all configurations).
 //
-//   Top-down accounting of the out-of-order core's dispatch slot (Yasin 2014):
+//   Top down accounting of the out-of-order core's dispatch slot (Yasin 2014)
 //     retiring     slot used by an entry that commits
 //     bad spec     slot used by an entry that is squashed, or lost while
 //                  recovering from a mispredict (until the next dispatch)
-//     frontend     no dispatch: fetch queue empty
-//     backend      no dispatch: ROB / reservation station full, split by the
+//     frontend     no dispatch, fetch queue empty
+//     backend      no dispatch, ROB / reservation station full, split by the
 //                  instruction at the ROB head (memory, MUL/DIV, other)
 //   One line per benchmark is written to bench.csv.
-// -----------------------------------------------------------------------------
 `timescale 1ns/1ps
 `ifndef P_FR
   `define P_FR 1
@@ -91,7 +89,7 @@ module tb_bench;
     integer k, errors = 0, fd;
     integer n_ret, cyc_s, cyc_p, cyc_o, ret_s, ret_p, ret_o;
     integer done_s, done_p, done_o, c;
-    // top-down and event counters (out-of-order core)
+    // top down and event counters (out-of-order core)
     integer t_ret, t_bad_slot, t_bad_rec, t_fe, t_be_mem, t_be_md, t_be_core;
     integer n_disp, n_commit, n_br, n_mp, n_fuse, n_fwd;
     reg     recovering;
@@ -155,7 +153,7 @@ module tb_bench;
         if (!done_o) begin if (h_o && rv_o) done_o = 1; else begin cyc_o = cyc_o + 1; if (rv_o) ret_o = ret_o + 1 + fu_o; sample; end end
     end
 
-    // top-down: called at each counted edge, sees the values from before the edge
+    // top down, called at each counted edge, sees the values from before the edge
 `ifndef V1
     wire [4:0] head_op = u_o.rob_instr[u_o.head][15:11];
     task sample; begin
@@ -185,7 +183,7 @@ module tb_bench;
         end
     end endtask
 `else
-    task sample; n_disp = n_disp + 1; endtask      // v1: no slot accounting
+    task sample; n_disp = n_disp + 1; endtask      // v1, no slot accounting
 `endif
 
     initial begin

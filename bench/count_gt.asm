@@ -1,4 +1,4 @@
-; count_gt.asm -- count the elements >= 64 among N pseudo-random bytes (0..127)
+; count the elements >= 64 among N pseudo random bytes (0..127)
 ;   the inner branch is taken about half the time with no pattern
         .equ IN   0xFF
         .equ OUT  0xFE

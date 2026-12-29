@@ -1,15 +1,15 @@
 `timescale 1ns/1ps
 // v1 out-of-order core from the earlier repository, kept unchanged as the baseline for v2
-// Out-of-order core: Tomasulo with an 8-entry reorder buffer
-//   - RAT renames R0-R3 and FLAGS (flags renamed like a 5th register)
-//   - RS_ALU (4) -> ALU, RS_MD (2) -> MUL/DIV, RS_LS (4) -> load/store
-//   - one CDB per cycle, oldest result first; in-order commit
-//   - static BTFN prediction, mispredict recovery at commit
-//   - stores write memory at commit; loads wait for older stores
+// Out-of-order core, Tomasulo with an 8 entry reorder buffer
+//   RAT renames R0..R3 and FLAGS (flags renamed like a 5th register)
+//   RS_ALU (4) for ALU, RS_MD (2) for MUL/DIV, RS_LS (4) for load/store
+//   one CDB per cycle, oldest result first; in-order commit
+//   static BTFN prediction, mispredict recovery at commit
+//   stores write memory at commit; loads wait for older stores
 module processor_ooo_v1 #(
     parameter PROGRAM_FILE = "../mem/program.hex",
-    // 1: FLAGS is renamed like a register (default).
-    // 0: ablation - a BEQ/BNE may not dispatch while any older flag-setting
+    // 1 = FLAGS is renamed like a register (default).
+    // 0 = ablation, a BEQ/BNE may not dispatch while any older flag setting
     //    instruction is in flight (condition codes treated as serializing).
     parameter FLAG_RENAME  = 1
 ) (
@@ -31,16 +31,16 @@ module processor_ooo_v1 #(
 );
     integer i;
 
-    // ======================= opcodes ========================================
+    // opcodes
     localparam OP_MUL = 5'h0D, OP_DIV = 5'h0E, OP_NOP = 5'h0F, OP_LDI = 5'h10,
                OP_LD  = 5'h11, OP_ST  = 5'h12, OP_LDR = 5'h13, OP_STR = 5'h14,
                OP_BEQ = 5'h16, OP_BNE = 5'h17;
 
-    // ======================= architectural state ============================
+    // architectural state
     reg  [4:0]  aflags;                     // committed {AF, OF, CF, PF, ZF}
     reg         halted_r;
 
-    // ======================= front end ======================================
+    // front end
     reg  [7:0]  pc;
     reg         fb_valid;
     reg  [7:0]  fb_pc;
@@ -73,7 +73,7 @@ module processor_ooo_v1 #(
     wire       d_pred   = d_is_br && (d_imm <= fb_pc);          // BTFN
     wire       d_redir  = d_jump | d_pred;
 
-    // ======================= ROB ============================================
+    // ROB
     reg         rob_ready   [0:7];
     reg  [7:0]  rob_pc      [0:7];
     reg  [15:0] rob_instr   [0:7];
@@ -92,11 +92,11 @@ module processor_ooo_v1 #(
     reg  [2:0]  head, tail;
     reg  [3:0]  count;
 
-    // ======================= RAT (R0-R3, FLAGS = 4) ==========================
+    // RAT (R0..R3, FLAGS = 4)
     reg         rat_busy [0:4];
     reg  [2:0]  rat_tag  [0:4];
 
-    // ======================= reservation stations ===========================
+    // reservation stations
     // operand A = Rd value, B = Rs value, F = flags (branches only)
     reg         ra_busy [0:3];  reg [2:0] ra_tag [0:3];  reg [4:0] ra_op [0:3];
     reg         ra_ar   [0:3];  reg [7:0] ra_av  [0:3];  reg [2:0] ra_aq [0:3];
@@ -112,7 +112,7 @@ module processor_ooo_v1 #(
     reg         rl_br   [0:3];  reg [7:0] rl_bv  [0:3];  reg [2:0] rl_bq [0:3];
     reg  [7:0]  rl_imm  [0:3];
 
-    // ======================= functional-unit output registers ===============
+    // functional unit output registers
     reg         alu_o_v;  reg [2:0] alu_o_tag;  reg [7:0] alu_o_val;
     reg  [4:0]  alu_o_flg; reg alu_o_taken;
     reg         ls_o_v;   reg [2:0] ls_o_tag;   reg [7:0] ls_o_val;
@@ -123,7 +123,7 @@ module processor_ooo_v1 #(
     wire [4:0]  md_flg;
     wire [2:0]  md_tag;
 
-    // ======================= register file (architectural) ==================
+    // register file (architectural)
     wire [7:0]  arf_a, arf_b;
     wire        c_fire;                     // commit this cycle
     wire [7:0]  arf_unused_a, arf_unused_b;
@@ -143,7 +143,7 @@ module processor_ooo_v1 #(
         age = t - h;
     endfunction
 
-    // ======================= CDB arbitration (oldest first) =================
+    // CDB arbitration (oldest first)
     reg        cdb_v;
     reg [2:0]  cdb_tag;
     reg [7:0]  cdb_val, cdb_addr, cdb_data;
@@ -173,7 +173,7 @@ module processor_ooo_v1 #(
         end
     end
 
-    // ======================= dispatch: operand lookup =======================
+    // dispatch, operand lookup
     reg        sa_r, sb_r, sf_r;
     reg [7:0]  sa_v, sb_v;
     reg [4:0]  sf_v;
@@ -200,7 +200,7 @@ module processor_ooo_v1 #(
         else if (cdb_v && cdb_tag == sf_q)       begin sf_r = 1'b1; sf_v = cdb_flg; end
     end
 
-    // ======================= free RS slots ==================================
+    // free RS slots
     reg       ra_free_v, rm_free_v, rl_free_v;
     reg [1:0] ra_free, rl_free;
     reg       rm_free;
@@ -213,20 +213,20 @@ module processor_ooo_v1 #(
         for (i = 3; i >= 0; i = i - 1) if (!rl_busy[i]) begin rl_free_v = 1'b1; rl_free = i; end
     end
 
-    // ======================= commit =========================================
+    // commit
     wire        c_ok      = (count != 4'd0) && rob_ready[head] && !halted_r;
     assign      c_fire    = en & c_ok;
     wire        c_mispred = rob_br[head] && (rob_taken[head] != rob_pred[head]);
     wire        flush     = c_fire & c_mispred;
     wire [7:0]  c_target  = rob_taken[head] ? rob_instr[head][7:0] : rob_pc[head] + 8'd1;
 
-    // ======================= dispatch =======================================
+    // dispatch
     wire d_space = d_is_alu ? ra_free_v : d_is_md ? rm_free_v : d_is_ls ? rl_free_v : 1'b1;
     wire d_flag_wait = (FLAG_RENAME == 0) && d_is_br && rat_busy[4];
     wire d_fire  = en && fb_valid && !stop_fetch && !halted_r && !flush &&
                    (count != 4'd8) && d_space && !d_flag_wait;
 
-    // ======================= issue selection (oldest ready) =================
+    // issue selection (oldest ready)
     reg       ra_sel_v, rm_sel_v, rl_sel_v;
     reg [1:0] ra_sel, rl_sel;
     reg       rm_sel;
@@ -265,7 +265,7 @@ module processor_ooo_v1 #(
     wire md_issue  = rm_sel_v && !md_busy && !flush;
     wire ls_issue  = rl_sel_v && (!ls_o_v || g_ls) && !flush;
 
-    // ---- ALU unit ----
+    // ALU unit
     wire [4:0] x_op = ra_op[ra_sel];
     wire [7:0] x_y;
     wire       x_zf, x_pf, x_cf, x_of, x_af;
@@ -275,7 +275,7 @@ module processor_ooo_v1 #(
     );
     wire x_taken = (x_op == OP_BEQ) ? ra_fv[ra_sel][0] : ~ra_fv[ra_sel][0];
 
-    // ---- MUL/DIV unit ----
+    // MUL/DIV unit
     muldiv MD_inst (
         .clk(clk), .rst(rst), .en(en), .flush(flush),
         .start(md_issue), .is_div(rm_op[rm_sel] == OP_DIV),
@@ -284,7 +284,7 @@ module processor_ooo_v1 #(
         .busy(md_busy), .done(md_done), .result(md_y), .flags(md_flg), .tag(md_tag)
     );
 
-    // ---- load/store unit ----
+    // load/store unit
     wire [4:0] l_op   = rl_op[rl_sel];
     wire [7:0] l_addr = (l_op == OP_LDR || l_op == OP_STR) ? rl_bv[rl_sel] : rl_imm[rl_sel];
     wire [7:0] l_rdata;
@@ -296,7 +296,7 @@ module processor_ooo_v1 #(
         .io_in(io_in), .io_out(io_out)
     );
 
-    // ======================= sequential update ==============================
+    // sequential update
     always @(posedge clk) begin
         if (rst) begin
             pc <= 8'h00; fb_valid <= 1'b0; fb_pc <= 8'h00; fb_instr <= 16'h0000;
@@ -311,7 +311,7 @@ module processor_ooo_v1 #(
                 rob_halt[i] <= 1'b0; rob_wr_reg[i] <= 1'b0; rob_wr_flg[i] <= 1'b0;
             end
         end else if (en && !halted_r) begin
-            // -------------------- commit --------------------
+            // commit
             if (c_fire) begin
                 if (rob_wr_flg[head]) aflags <= rob_flg[head];
                 if (rob_halt[head])   halted_r <= 1'b1;
@@ -325,7 +325,7 @@ module processor_ooo_v1 #(
             end
 
             if (flush) begin
-                // -------------------- mispredict recovery --------------------
+                // mispredict recovery
                 head <= 3'd0; tail <= 3'd0; count <= 4'd0;
                 for (i = 0; i < 8; i = i + 1) begin rob_ready[i] <= 1'b0; rob_store[i] <= 1'b0; end
                 for (i = 0; i < 5; i = i + 1) rat_busy[i] <= 1'b0;
@@ -335,7 +335,7 @@ module processor_ooo_v1 #(
                 fb_valid <= 1'b0; stop_fetch <= 1'b0;
                 pc <= c_target;
             end else begin
-                // -------------------- CDB write-back + wakeup --------------------
+                // CDB write back + wakeup
                 if (cdb_v) begin
                     rob_ready[cdb_tag]   <= 1'b1;
                     rob_val[cdb_tag]     <= cdb_val;
@@ -356,7 +356,7 @@ module processor_ooo_v1 #(
                     end
                 end
 
-                // -------------------- issue --------------------
+                // issue
                 if (alu_issue) begin
                     ra_busy[ra_sel] <= 1'b0;
                     alu_o_v <= 1'b1; alu_o_tag <= ra_tag[ra_sel];
@@ -373,7 +373,7 @@ module processor_ooo_v1 #(
                 end else if (g_ls)
                     ls_o_v <= 1'b0;
 
-                // -------------------- dispatch --------------------
+                // dispatch
                 if (d_fire) begin
                     rob_ready[tail]  <= d_none;
                     rob_pc[tail]     <= fb_pc;
@@ -411,7 +411,7 @@ module processor_ooo_v1 #(
                 end
                 count <= count + {3'd0, d_fire} - {3'd0, c_fire};
 
-                // -------------------- fetch --------------------
+                // fetch
                 if (d_fire && d_redir) begin
                     fb_valid <= 1'b0;                     // squash, refetch at target
                     pc <= d_imm;
@@ -425,7 +425,7 @@ module processor_ooo_v1 #(
         end
     end
 
-    // ======================= observation ====================================
+    // observation
     assign {af, of, cf, pf, zf} = aflags;
     assign pc_out       = pc;
     assign retire_valid = c_fire;

@@ -28,6 +28,6 @@ Close view of 30 um by 30 um without metal 5
 
 ## Problems found on the way
 
-- The first run used a 12 ns clock and missed timing at the slow corner by 0.35 ns. The clock was changed to 15 ns.
-- Long wires gave antenna violations. Diodes were added on nets longer than 120 um and the count went to 0.
-- KLayout reported metal 3 pieces smaller than the minimum area. `patch.py` makes them larger and the DRC is then clean.
+* The first run used a 12 ns clock and missed timing at the slow corner by 0.35 ns. The clock was changed to 15 ns.
+* Long wires gave antenna violations. Diodes were added on nets longer than 120 um and the count went to 0.
+* KLayout reported metal 3 pieces smaller than the minimum area. `patch.py` makes them larger and the DRC is then clean.

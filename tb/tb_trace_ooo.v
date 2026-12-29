@@ -1,8 +1,6 @@
-// -----------------------------------------------------------------------------
-// tb_trace_ooo.v  --  prints a cycle-by-cycle event trace of the out-of-order
+// prints a cycle by cycle event trace of the out-of-order
 //   core (dispatch / issue / CDB / commit / flush) for a short program run.
-//   Usage: iverilog ... -DTRACE_FILE=\"../bench/mul_loop.hex\" tb_trace_ooo.v
-// -----------------------------------------------------------------------------
+//   Usage iverilog ... -DTRACE_FILE=\"../bench/mul_loop.hex\" tb_trace_ooo.v
 `timescale 1ns/1ps
 `ifndef TRACE_FILE
   `define TRACE_FILE "../bench/mul_loop.hex"

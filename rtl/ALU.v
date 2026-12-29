@@ -1,8 +1,8 @@
 `timescale 1ns/1ps
-// 8-bit ALU: 15 operations + NOP, flags {AF, OF, CF, PF, ZF}
+// 8-bit ALU, 15 operations + NOP, flags {AF, OF, CF, PF, ZF}
 // a = Rd, b = Rs. PF = even parity, AF = carry/borrow out of bit 3.
 module ALU #(
-    parameter MULDIV = 1         // 0: MUL/DIV handled by muldiv.v
+    parameter MULDIV = 1         // 0 = MUL/DIV handled by muldiv.v
 ) (
     input      [7:0] a,          // Rd
     input      [7:0] b,          // Rs
@@ -19,7 +19,7 @@ module ALU #(
                OP_LSR = 4'h8, OP_ROR = 4'h9, OP_ROL = 4'hA, OP_INC = 4'hB,
                OP_DEC = 4'hC, OP_MUL = 4'hD, OP_DIV = 4'hE, OP_NOP = 4'hF;
 
-    // Shared adder/subtractor: ADD, SUB, CMP, INC, DEC all use one 9-bit adder
+    // Shared adder/subtractor, ADD, SUB, CMP, INC, DEC all use one 9-bit adder
     reg  [7:0]  add_b;
     reg         sub;
     wire [8:0]  sum = sub ? ({1'b0, a} - {1'b0, add_b})
@@ -63,7 +63,7 @@ module ALU #(
             OP_DIV: if (MULDIV) begin
                 if (b == 8'd0) begin
                     result = 8'h00;
-                    of     = 1'b1;                             // divide-by-zero
+                    of     = 1'b1;                             // divide by zero
                 end else
                     result = a / b;
             end

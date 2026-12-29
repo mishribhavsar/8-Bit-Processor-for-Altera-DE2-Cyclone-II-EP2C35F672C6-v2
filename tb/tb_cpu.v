@@ -1,20 +1,18 @@
-// -----------------------------------------------------------------------------
-// tb_cpu.v  --  self-checking testbench for both cores
-//   compile plain        -> tests processor      (single-cycle)
-//   compile with -DPIPE  -> tests processor_pipe (3-stage pipeline)
-//   compile with -DOOO   -> tests processor_ooo  (Tomasulo out-of-order)
+// self checking testbench for both cores
+//   compile plain        tests processor      (single-cycle)
+//   compile with -DPIPE  tests processor_pipe (3-stage pipeline)
+//   compile with -DOOO   tests processor_ooo  (Tomasulo out-of-order)
 //
-//   An instruction-level reference model (ref_cpu.vh) steps once for every
+//   An instruction level reference model (ref_cpu.vh) steps once for every
 //   instruction the DUT retires. Each retirement checks PC and instruction;
-//   after every clock edge registers, flags, output port and the stored-to
+//   after every clock edge registers, flags, output port and the stored to
 //   memory byte are compared; full data memory is compared after each program.
 //
-//   Test 1  demo program (sum 1..10): trace, golden results, CPI
-//   Test 2  directed hazard program (tb/programs/hazards.hex): golden results
+//   Test 1  demo program (sum 1..10), trace, golden results, CPI
+//   Test 2  directed hazard program (tb/programs/hazards.hex), golden results
 //   Test 3  300 random programs, random input port, random clock enable,
-//           random mid-run resets
+//           random mid run resets
 //   Test 4  en = 0 freezes all state
-// -----------------------------------------------------------------------------
 `timescale 1ns/1ps
 `ifdef PIPE
   `define DUT_MODULE processor_pipe
@@ -118,7 +116,7 @@ module tb_cpu;
         end
     endtask
 
-    // one clock: retire check + model step before the edge, state check after
+    // one clock, retire check and model step before the edge, state check after
     task cycle(input do_en, input do_rst);
         begin
             en = do_en; rst = do_rst;
@@ -147,7 +145,7 @@ module tb_cpu;
                 if (dut.count == dut.ROB) n_rob_full = n_rob_full + 1;
                 if (dut.ls_issue && dut.sel_hit) n_ldfwd = n_ldfwd + 1;
 `endif
-                // liveness: a core that stops retiring before HLT is deadlocked
+                // liveness, a core that stops retiring before HLT is deadlocked
                 if (retire_valid) idle = 0;
                 else begin
                     idle = idle + 1;
@@ -207,7 +205,7 @@ module tb_cpu;
         end
     endtask
 
-    // biased random program: short loops, fusable ALU+branch pairs, loads and
+    // biased random program, short loops, fusable ALU+branch pairs, loads and
     // stores to a handful of addresses so they alias in flight
     function [7:0] rnd_addr(input integer x);
         rnd_addr = (x % 10 == 0) ? 8'hFE : (x % 10 == 1) ? 8'hFF : (x & 7);
@@ -295,7 +293,7 @@ module tb_cpu;
         $display("\n##### %s #####", `DUT_NAME);
 
 `ifndef ONLY_BIASED
-        // ---------------- Test 1: demo program ----------------
+        // Test 1 demo program
         $display("\n=== Test 1: demo program, N = 10 (sum 1..10) ===");
         load_program("../mem/program.hex");
         io_in = 8'd10;
@@ -325,7 +323,7 @@ module tb_cpu;
         print_stats;
         $display("Test 1 done, errors so far: %0d", errors);
 
-        // ---------------- Test 2: directed hazards ----------------
+        // Test 2 directed hazards
         $display("\n=== Test 2: directed hazard program ===");
         load_program("../tb/programs/hazards.hex");
         cycle(0, 1);
@@ -339,7 +337,7 @@ module tb_cpu;
         print_stats;
         $display("Test 2 done, errors so far: %0d", errors);
 
-        // ---------------- Test 3: random programs ----------------
+        // Test 3 random programs
         $display("\n=== Test 3: 300 random programs ===");
         stats_reset;
         for (t = 0; t < 300; t = t + 1) begin
@@ -360,7 +358,7 @@ module tb_cpu;
         $display("Test 3 done, errors so far: %0d", errors);
 
 `endif
-        // ---------------- Test 5: biased random programs ----------------
+        // Test 5 biased random programs
         $display("\n=== Test 5: 600 biased random programs (loops, aliasing loads/stores, fusable pairs) ===");
         stats_reset;
         for (t = 0; t < 600; t = t + 1) begin
@@ -380,7 +378,7 @@ module tb_cpu;
         print_stats;
         $display("Test 5 done, errors so far: %0d", errors);
 
-        // ---------------- Test 6: template stress programs ----------------
+        // Test 6 template stress programs
         $display("\n=== Test 6: %0d template stress programs (tools/gen_stress.py) ===", `N_STRESS);
         $readmemh("stress.hex", m_all);
         stats_reset;
@@ -403,7 +401,7 @@ module tb_cpu;
         print_stats;
         $display("Test 6 done, errors so far: %0d", errors);
 
-        // ---------------- Test 4: hold ----------------
+        // Test 4 hold
         $display("\n=== Test 4: clock enable low freezes state ===");
         snap_pc = pc_out; snap_regs = regs_flat; snap_flags = {af, of, cf, pf, zf};
         for (c = 0; c < 50; c = c + 1) cycle(0, 0);

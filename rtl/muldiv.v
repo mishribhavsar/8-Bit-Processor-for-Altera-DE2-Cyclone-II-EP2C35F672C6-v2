@@ -1,6 +1,6 @@
 `timescale 1ns/1ps
-// Iterative MUL/DIV unit: shift-add multiply / restoring divide, 8 iterations
-// start -> busy -> done (held until ack). Flags match the ALU.
+// Iterative MUL/DIV unit, shift add multiply / restoring divide, 8 iterations
+// start, busy, done (held until ack). Flags match the ALU.
 module muldiv #(
     parameter TW = 3              // tag width
 ) (
@@ -29,7 +29,7 @@ module muldiv #(
 
     assign busy = running | done;
 
-    // one restoring-division step
+    // one restoring division step
     wire [8:0] rem_sh  = {rem[7:0], quo[7]};
     wire       ge      = (rem_sh >= {1'b0, dvsr});
     wire [8:0] rem_nxt = ge ? rem_sh - {1'b0, dvsr} : rem_sh;

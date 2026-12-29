@@ -1,8 +1,6 @@
-// -----------------------------------------------------------------------------
-// tb_muldiv.v  --  exhaustive check of the iterative MUL/DIV unit
+// exhaustive check of the iterative MUL/DIV unit
 //   2 ops x 256 x 256 = 131,072 operations, result + 5 flags compared with the
 //   ALU reference model, latency checked to be exactly 9 cycles (load + 8 iterations).
-// -----------------------------------------------------------------------------
 `timescale 1ns/1ps
 module tb_muldiv;
     reg        clk = 0, rst = 1, en = 1, flush = 0, start = 0, is_div = 0, ack = 0;

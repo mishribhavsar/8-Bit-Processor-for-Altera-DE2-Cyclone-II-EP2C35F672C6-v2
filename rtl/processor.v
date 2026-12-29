@@ -1,5 +1,5 @@
 `timescale 1ns/1ps
-// Single-cycle core: fetch, decode, execute, write-back in one clock (CPI = 1)
+// Single-cycle core, fetch, decode, execute, write back in one clock (CPI = 1)
 module processor #(
     parameter PROGRAM_FILE = "../mem/program.hex"
 ) (
@@ -8,7 +8,7 @@ module processor #(
     input         en,             // clock enable
     input  [7:0]  io_in,          // read at address 0xFF
     output [7:0]  io_out,         // written at address 0xFE
-    // ---- debug / observation ----
+    // debug / observation
     output [7:0]  pc_out,         // fetch PC
     output        retire_valid,   // an instruction completes on this edge
     output [7:0]  retire_pc,
@@ -20,14 +20,14 @@ module processor #(
     output        zf, pf, cf, of, af,
     output [31:0] regs_flat       // {R3, R2, R1, R0}
 );
-    // ---------------- fetch ----------------
+    // fetch
     wire [7:0]  PC;
     wire [7:0]  pc_next;
     wire [15:0] instr;
 
     memory #(.PROGRAM_FILE(PROGRAM_FILE)) MEM_inst (.addr(PC), .instr(instr), .addr2(8'd0), .instr2());
 
-    // ---------------- decode ----------------
+    // decode
     wire [3:0] alu_op;
     wire [1:0] rd, rs, wb_sel;
     wire [7:0] imm;
@@ -42,7 +42,7 @@ module processor #(
         .rd_used(rd_used), .rs_used(rs_used)
     );
 
-    // ---------------- register file ----------------
+    // register file
     wire [7:0] rd_val, rs_val, wb_data;
 
     Register REG_inst (
@@ -53,7 +53,7 @@ module processor #(
         .regs_flat(regs_flat)
     );
 
-    // ---------------- ALU ----------------
+    // ALU
     wire [7:0] alu_y;
     wire       a_zf, a_pf, a_cf, a_of, a_af;
 
@@ -62,7 +62,7 @@ module processor #(
         .zf(a_zf), .pf(a_pf), .cf(a_cf), .of(a_of), .af(a_af)
     );
 
-    // ---------------- data memory ----------------
+    // data memory
     wire [7:0] mem_addr = addr_reg ? rs_val : imm;
     wire [7:0] mem_rdata;
 
@@ -75,7 +75,7 @@ module processor #(
     assign wb_data = (wb_sel == 2'd1) ? imm :
                      (wb_sel == 2'd2) ? mem_rdata : alu_y;
 
-    // ---------------- flags ----------------
+    // flags
     reg [4:0] flags;                        // {AF, OF, CF, PF, ZF}
     always @(posedge clk) begin
         if (rst)                     flags <= 5'b00000;
@@ -83,7 +83,7 @@ module processor #(
     end
     assign {af, of, cf, pf, zf} = flags;
 
-    // ---------------- next PC ----------------
+    // next PC
     wire taken = jump | (beq & zf) | (bne & ~zf);
     assign pc_next = halt ? PC : (taken ? imm : PC + 8'd1);
 

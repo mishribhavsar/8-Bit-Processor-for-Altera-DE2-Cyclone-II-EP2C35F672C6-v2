@@ -1,5 +1,5 @@
 `timescale 1ns/1ps
-// Data memory: 256 x 8, combinational read, write on clock edge
+// Data memory, 256 x 8, combinational read, write on clock edge
 //   0xFE = output port (LEDs), 0xFF = input port (switches)
 module data_mem (
     input            clk,

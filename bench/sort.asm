@@ -1,5 +1,5 @@
-; sort.asm -- bubble sort of N pseudo-random bytes (0..127) at ARR
-;   data-dependent swap branch + store-to-load traffic between iterations
+; bubble sort of N pseudo random bytes (0..127) at ARR
+;   data dependent swap branch + store to load traffic between iterations
 ;   OUT = smallest element; ARR holds the sorted array at HLT
         .equ IN   0xFF
         .equ OUT  0xFE

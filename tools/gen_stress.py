@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""gen_stress.py -- random programs built from templates that stress the
+"""random programs built from templates that stress the
 out-of-order memory and recovery logic (aliasing stores, store addresses that
 arrive late, store data that arrives late, load addresses that arrive late,
-slow ops holding the ROB head, wrong-path loads, short loops).
+slow ops holding the ROB head, wrong path loads, short loops).
 
-usage: python3 gen_stress.py out.hex [count] [seed]
+usage python3 gen_stress.py out.hex [count] [seed]
 Writes count programs of 256 words each, back to back.
 """
 import random
@@ -45,7 +45,7 @@ def program(rng):
             x = addr()
             code += [("LDI", a, 0, rng.randrange(256)), ("LDI", b, 0, 3), ("MUL", a, b, 0),
                      ("ST", a, 0, x), ("LD", c, 0, x), ("ADD", c, a, 0)]
-        elif t == 3:    # data-dependent forward branch with loads on both paths
+        elif t == 3:    # data dependent forward branch with loads on both paths
             k = rng.randrange(1, 4)
             pc = len(code)
             code += [("LD", a, 0, addr()), ("LDI", b, 0, rng.randrange(4)), ("CMP", a, b, 0),

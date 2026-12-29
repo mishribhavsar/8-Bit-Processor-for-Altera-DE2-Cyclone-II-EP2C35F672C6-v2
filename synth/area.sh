@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# core logic area (instruction ROM and data RAM black-boxed), Lattice ECP5 cells
-# usage: area.sh top "param settings" label
+# core logic area (instruction ROM and data RAM black boxed), Lattice ECP5 cells
+# usage area.sh top "param settings" label
 top=$1; params=$2; label=$3
 R=../rtl
 cp=""; [ -n "$params" ] && cp="chparam $params $top;"

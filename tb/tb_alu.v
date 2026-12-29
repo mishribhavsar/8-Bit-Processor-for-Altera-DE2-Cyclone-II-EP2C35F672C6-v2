@@ -1,9 +1,7 @@
-// -----------------------------------------------------------------------------
-// tb_alu.v  --  exhaustive self-checking ALU testbench
+// exhaustive self checking ALU testbench
 //   16 opcodes x 256 x 256 operand pairs = 1,048,576 vectors.
 //   Every vector checks the 8-bit result and all five flags against the
 //   reference model; the run ends with PASS or FAIL.
-// -----------------------------------------------------------------------------
 `timescale 1ns/1ps
 module tb_alu;
     reg  [7:0] a, b;

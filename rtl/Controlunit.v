@@ -1,7 +1,7 @@
 `timescale 1ns/1ps
-// Control unit: decodes the 16-bit instruction (shared by all three cores)
-//   R-type: [15:11] op  [10:9] Rd  [8:7] Rs        I-type: [15:11] op  [10:9] Rd  [7:0] imm
-//   00-0E ALU, 0F NOP, 10 LDI, 11 LD, 12 ST, 13 LDR, 14 STR, 15 JMP, 16 BEQ, 17 BNE, 18 HLT
+// Control unit, decodes the 16-bit instruction (shared by all three cores)
+//   R-type  [15:11] op  [10:9] Rd  [8:7] Rs        I-type  [15:11] op  [10:9] Rd  [7:0] imm
+//   00..0E ALU, 0F NOP, 10 LDI, 11 LD, 12 ST, 13 LDR, 14 STR, 15 JMP, 16 BEQ, 17 BNE, 18 HLT
 module Controlunit (
     input  [15:0] instr,
     output [3:0]  alu_op,
@@ -12,7 +12,7 @@ module Controlunit (
     output reg    flag_write,  // update flag register
     output reg [1:0] wb_sel,   // 0 = ALU, 1 = imm, 2 = memory
     output reg    mem_write,
-    output reg    addr_reg,    // memory address: 0 = imm, 1 = Rs
+    output reg    addr_reg,    // memory address, 0 = imm, 1 = Rs
     output reg    jump,
     output reg    beq,
     output reg    bne,
@@ -38,14 +38,14 @@ module Controlunit (
         jump = 1'b0; beq = 1'b0; bne = 1'b0; halt = 1'b0;
         rd_used = 1'b0; rs_used = 1'b0;
 
-        if (op[4] == 1'b0) begin                      // 00-0F: ALU group
+        if (op[4] == 1'b0) begin                      // 00..0F, ALU group
             if (op == OP_NOP) begin
                 // nothing
             end else begin
                 flag_write = 1'b1;
                 reg_write  = (op != OP_CMP);
                 rd_used    = 1'b1;
-                // one-operand ops (NOT, LSL, LSR, ROR, ROL, INC, DEC) ignore Rs
+                // one operand ops (NOT, LSL, LSR, ROR, ROL, INC, DEC) ignore Rs
                 rs_used    = !(op == 5'h05 || (op >= 5'h07 && op <= 5'h0C));
             end
         end else begin
@@ -59,7 +59,7 @@ module Controlunit (
                 OP_BEQ: beq  = 1'b1;
                 OP_BNE: bne  = 1'b1;
                 OP_HLT: halt = 1'b1;
-                default: ;                                // unused -> NOP
+                default: ;                                // unused opcodes act as NOP
             endcase
         end
     end

@@ -1,11 +1,9 @@
-// -----------------------------------------------------------------------------
-// tb_de2_top.v  --  board-level test of the DE2 wrapper
+// board level test of the DE2 wrapper
 //   Uses short debounce/run dividers so a full program run fits in simulation.
-//   1) step mode: reset with SW[7:0] = 10, press KEY[1] five times, read the
+//   1) step mode, reset with SW[7:0] = 10, press KEY[1] five times, read the
 //      7-segment displays back for both cores
-//   2) run mode: run 100 clocks so the demo program finishes, check LEDR = 0x37 (sum 1..10)
+//   2) run mode, run 100 clocks so the demo program finishes, check LEDR = 0x37 (sum 1..10)
 //      and the HLT LED for all three cores
-// -----------------------------------------------------------------------------
 `timescale 1ns/1ps
 module tb_de2_top;
     reg         CLOCK_50 = 1'b0;
@@ -22,7 +20,7 @@ module tb_de2_top;
 
     always #10 CLOCK_50 = ~CLOCK_50;
 
-    // read a 7-segment digit back; '-' for the bubble dash
+    // read a 7-segment digit back; shows a bubble as a dash
     function [7:0] unseg; input [6:0] s;
         case (s)
             7'b1000000: unseg = "0"; 7'b1111001: unseg = "1"; 7'b0100100: unseg = "2";
@@ -59,14 +57,14 @@ module tb_de2_top;
     initial begin
         KEY[0] = 1'b0; #1_000; KEY[0] = 1'b1; #1_000;
 
-        // ---- step mode ----
+        // step mode
         for (i = 0; i < 5; i = i + 1) press_step;
         if (steps != 5) begin errors = errors + 1; $display("  ERROR: %0d steps for 5 presses", steps); end
 
-        // single-cycle: PC=05, instruction BEQ done (B00B), R0 = 00
+        // single-cycle, PC=05, instruction BEQ done (B00B), R0 = 00
         SW[16:15] = 2'd0; SW[14:13] = 2'd0; #200;
         expect_display("05B00B00", "single-cycle");
-        // pipelined after 5 clocks: fetching 05, EX holds pc 03 (LDI R2,0 = 8400)
+        // pipelined after 5 clocks, fetching 05, EX holds pc 03 (LDI R2,0 = 8400)
         SW[16:15] = 2'd1; #200;
         expect_display("05840000", "pipelined");
         // R3 = 0x20 (table pointer) in the single-cycle core
@@ -74,7 +72,7 @@ module tb_de2_top;
         expect_display("05B00B20", "single-cycle R3");
         SW[14:13] = 2'd0;
 
-        // ---- run mode until both cores reach HLT ----
+        // run mode until both cores reach HLT
         SW[17] = 1'b1;
         while (steps < 100) @(posedge CLOCK_50);   // demo needs 57 (single) / 77 (pipelined) clocks
         #10_000;

@@ -1,14 +1,12 @@
-// -----------------------------------------------------------------------------
-// ooo_invariants.vh  --  invariants of the out-of-order core, checked after
+// invariants of the out-of-order core, checked after
 //   every clock edge in tb_cpu (OOO build). They catch a broken internal state
 //   when it happens, before it reaches architectural state (or even if it never does).
 //     1. every tag held by an RS entry, a unit output register or the MUL/DIV
-//        unit belongs to an in-flight ROB entry that has not completed yet
+//        unit belongs to an in flight ROB entry that has not completed yet
 //     2. no tag is held in two places
-//     3. a busy RAT entry points at the youngest in-flight writer of that register
+//     3. a busy RAT entry points at the youngest in flight writer of that register
 //     4. the age matrices agree with the ROB order
-//     5. ROB count and fetch-queue count are in range
-// -----------------------------------------------------------------------------
+//     5. ROB count and fetch queue count are in range
 integer inv_errors = 0;
 
 function in_flight(input integer t);

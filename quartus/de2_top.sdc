@@ -1,4 +1,4 @@
-# de2_top.sdc -- timing constraints (TimeQuest)
+# timing constraints (TimeQuest)
 
 create_clock -name CLOCK_50 -period 20.000 [get_ports {CLOCK_50}]
 derive_clock_uncertainty

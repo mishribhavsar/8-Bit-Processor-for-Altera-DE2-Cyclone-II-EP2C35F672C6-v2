@@ -1,11 +1,9 @@
-// -----------------------------------------------------------------------------
-// ref_model.vh  --  behavioural reference model of the ALU (testbench only)
+// behavioural reference model of the ALU (testbench only)
 //
-//   Written independently of rtl/ALU.v: it works on integers and range
+//   Written independently of rtl/ALU.v, it works on integers and range
 //   checks instead of bit tricks, so a shared misunderstanding is unlikely.
 //   Returns {AF, OF, CF, PF, ZF, result[7:0]}  (13 bits)
-// -----------------------------------------------------------------------------
-function integer sgn8;            // two's-complement value of an 8-bit word
+function integer sgn8;            // two's complement value of an 8-bit word
     input [7:0] v;
     begin
         sgn8 = (v > 127) ? v - 256 : v;

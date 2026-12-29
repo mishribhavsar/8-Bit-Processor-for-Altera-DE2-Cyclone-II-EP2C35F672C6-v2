@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Benchmarks on every out-of-order configuration -> sim/bench.csv
+# Benchmarks on every out-of-order configuration, writes sim/bench.csv
 #   name        FLAG_RENAME ROB FUSE BPRED EARLY MEMDEP LSPIPE   (v1 = the v1 core, rtl/v1)
 set -e
 cd "$(dirname "$0")"
