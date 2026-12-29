@@ -83,6 +83,29 @@ This is only the core without pads or metal fill and it has not been fabricated.
 
 The scripts and reports are in [asic](asic).
 
+### Global routing with AlphaRoute
+
+The same chip was routed again with [AlphaRoute](https://github.com/mishribhavsar/AlphaRoute_Extended_Version) in place of the global router of OpenROAD. This is the timing aware version of the router. The placement and the clock routes are the same in both so only the routes of the signal nets differ.
+
+AlphaRoute finds the congested connections of a net and reroutes only those with a maze search. It then works out the wire delay to every pin of the net and puts the old route back if a pin goes over its slack. The routes go to the detailed router of OpenROAD which draws the final wires.
+
+| | OpenROAD | AlphaRoute |
+|---|---|---|
+| Violations after the first detailed routing pass | 15,087 | 9,358 |
+| Violations at the end | 0 | 0 |
+| Wire length | 344,909 µm | 340,431 µm |
+| Vias | 81,931 | 80,279 |
+| Setup slack at 100 °C and 1.60 V | 0.35 ns | 0.34 ns |
+| Hold slack at −40 °C and 1.95 V | 0.15 ns | 0.16 ns |
+| DRC and antenna violations | 0 | 0 |
+| LVS | match | match |
+
+AlphaRoute starts the detailed router with 38% fewer violations and uses 1.3% less wire and 2% fewer vias at the same clock. It moves wires from metal 1 and metal 2 up to metal 3 and metal 4. The likely reason for fewer violations is that this leaves more room around the cell pins.
+
+The delay check ran on all 8,260 signal nets and did not have to put any route back because the wire delays on this chip are small compared to the slack. This is the result for one chip and may not hold for others.
+
+The picture and the table in the section above are for the OpenROAD version. The scripts and results of this version are in [asic/alpharoute](asic/alpharoute).
+
 ## Instruction set
 
 ```

@@ -1,0 +1,132 @@
+[INFO RCX-0431] Defined process_corner X with ext_model_index 0
+[INFO RCX-0029] Defined extraction corner X
+[INFO RCX-0008] extracting parasitics of processor_pipe ...
+[INFO RCX-0435] Reading extraction model file sky130A/libs.tech/openlane/rules.openrcx.sky130A.nom.calibre ...
+[INFO RCX-0436] RC segment generation processor_pipe (max_merge_res 50.0) ...
+[INFO RCX-0040] Final 44478 rc segments
+[INFO RCX-0439] Coupling Cap extraction processor_pipe ...
+[INFO RCX-0440] Coupling threshhold is 0.1000 fF, coupling capacitance less than 0.1000 fF will be grounded.
+[INFO RCX-0043] 83765 wires to be extracted
+[INFO RCX-0442] 49% completion -- 41603 wires have been extracted
+[INFO RCX-0442] 100% completion -- 83765 wires have been extracted
+[INFO RCX-0045] Extract 9537 nets, 54015 rsegs, 54015 caps, 103579 ccs
+[INFO RCX-0015] Finished extracting processor_pipe.
+[INFO RCX-0016] Writing SPEF ...
+[INFO RCX-0443] 9537 nets finished
+[INFO RCX-0017] Finished writing SPEF ...
+=== corner tt
+max_delay/setup group clk
+
+                                     Required  Actual
+Endpoint                               Delay   Delay   Slack
+------------------------------------------------------------
+_11400_/D (sky130_fd_sc_hd__dfxtp_4)   16.18    8.95    7.23 (MET)
+
+min_delay/hold group clk
+
+                                     Required  Actual
+Endpoint                               Delay   Delay   Slack
+------------------------------------------------------------
+_13291_/D (sky130_fd_sc_hd__dfxtp_1)    1.66    1.96    0.30 (MET)
+
+=== corner ss
+max_delay/setup group clk
+
+                                     Required  Actual
+Endpoint                               Delay   Delay   Slack
+------------------------------------------------------------
+_11400_/D (sky130_fd_sc_hd__dfxtp_4)   17.27   16.93    0.34 (MET)
+
+min_delay/hold group clk
+
+                                     Required  Actual
+Endpoint                               Delay   Delay   Slack
+------------------------------------------------------------
+_11386_/D (sky130_fd_sc_hd__dfxtp_1)    3.12    3.68    0.55 (MET)
+
+=== corner ff
+max_delay/setup group clk
+
+                                     Required  Actual
+Endpoint                               Delay   Delay   Slack
+------------------------------------------------------------
+retire_valid (output)                  11.75    3.71    8.04 (MET)
+
+min_delay/hold group clk
+
+                                     Required  Actual
+Endpoint                               Delay   Delay   Slack
+------------------------------------------------------------
+_13291_/D (sky130_fd_sc_hd__dfxtp_1)    1.15    1.31    0.16 (MET)
+
+=== worst path ss
+Startpoint: _11403_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: _11400_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+Corner: ss
+
+  Delay    Time   Description
+---------------------------------------------------------
+   0.00    0.00   clock clk (rise edge)
+   3.12    3.12   clock network delay (propagated)
+   0.00    3.12 ^ _11403_/CLK (sky130_fd_sc_hd__dfxtp_2)
+   0.92    4.04 ^ _11403_/Q (sky130_fd_sc_hd__dfxtp_2)
+   0.67    4.71 ^ _05672_/X (sky130_fd_sc_hd__and3_2)
+   0.21    4.92 v _05674_/Y (sky130_fd_sc_hd__nor4_4)
+   0.41    5.33 v repeater370/X (sky130_fd_sc_hd__clkbuf_2)
+   0.43    5.76 v repeater369/X (sky130_fd_sc_hd__clkbuf_2)
+   0.41    6.17 v repeater368/X (sky130_fd_sc_hd__clkbuf_2)
+   0.40    6.57 v repeater367/X (sky130_fd_sc_hd__clkbuf_2)
+   0.38    6.96 v repeater366/X (sky130_fd_sc_hd__clkbuf_2)
+   0.39    7.34 v repeater353/X (sky130_fd_sc_hd__clkbuf_2)
+   0.41    7.76 v repeater352/X (sky130_fd_sc_hd__clkbuf_2)
+   0.40    8.15 v repeater351/X (sky130_fd_sc_hd__clkbuf_2)
+   0.41    8.56 v repeater350/X (sky130_fd_sc_hd__clkbuf_2)
+   0.41    8.97 v repeater349/X (sky130_fd_sc_hd__clkbuf_2)
+   0.39    9.37 v repeater348/X (sky130_fd_sc_hd__clkbuf_2)
+   0.37    9.73 v repeater347/X (sky130_fd_sc_hd__clkbuf_2)
+   0.37   10.10 v repeater346/X (sky130_fd_sc_hd__clkbuf_2)
+   0.36   10.46 ^ _07992_/Y (sky130_fd_sc_hd__a22oi_1)
+   0.29   10.75 v _07994_/Y (sky130_fd_sc_hd__a21oi_1)
+   1.17   11.92 ^ _08001_/Y (sky130_fd_sc_hd__nor4_1)
+   0.75   12.67 ^ repeater134/X (sky130_fd_sc_hd__buf_1)
+   0.37   13.05 v _08015_/Y (sky130_fd_sc_hd__o22ai_1)
+   0.36   13.41 ^ _08016_/Y (sky130_fd_sc_hd__nor2_1)
+   0.34   13.75 v _08141_/Y (sky130_fd_sc_hd__nand3_1)
+   0.71   14.46 ^ _08142_/Y (sky130_fd_sc_hd__a21oi_1)
+   0.53   14.99 v _08143_/Y (sky130_fd_sc_hd__o21ai_1)
+   0.23   15.22 ^ _08144_/Y (sky130_fd_sc_hd__o211ai_1)
+   0.21   15.43 v _08145_/Y (sky130_fd_sc_hd__o21ai_1)
+   0.73   16.17 v _08146_/X (sky130_fd_sc_hd__mux2_2)
+   0.51   16.67 ^ _08150_/Y (sky130_fd_sc_hd__o211ai_1)
+   0.25   16.93 v _08151_/Y (sky130_fd_sc_hd__a21oi_1)
+   0.00   16.93 v _11400_/D (sky130_fd_sc_hd__dfxtp_4)
+          16.93   data arrival time
+
+  15.00   15.00   clock clk (rise edge)
+   2.81   17.81   clock network delay (propagated)
+  -0.25   17.56   clock uncertainty
+   0.00   17.56   clock reconvergence pessimism
+          17.56 ^ _11400_/CLK (sky130_fd_sc_hd__dfxtp_4)
+  -0.30   17.27   library setup time
+          17.27   data required time
+---------------------------------------------------------
+          17.27   data required time
+         -16.93   data arrival time
+---------------------------------------------------------
+           0.34   slack (MET)
+
+
+tns 0.00
+Group                  Internal  Switching    Leakage      Total
+                          Power      Power      Power      Power
+----------------------------------------------------------------
+Sequential             6.38e-03   2.66e-04   1.91e-08   6.65e-03  27.2%
+Combinational          1.26e-02   5.19e-03   4.59e-08   1.78e-02  72.8%
+Macro                  0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+Pad                    0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+----------------------------------------------------------------
+Total                  1.90e-02   5.46e-03   6.50e-08   2.45e-02 100.0%
+                          77.7%      22.3%       0.0%
+Design area 123521 u^2 67% utilization.

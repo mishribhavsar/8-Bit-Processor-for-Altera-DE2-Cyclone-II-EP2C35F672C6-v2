@@ -16,3 +16,4 @@ sim/*.vvp
 sim/*.vcd
 __pycache__/
 out/
+out_openroad/

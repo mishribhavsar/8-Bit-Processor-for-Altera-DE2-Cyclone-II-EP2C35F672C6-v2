@@ -1,0 +1,315 @@
+diff --git a/extension/conn.c b/extension/conn.c
+index 71923e2..2ccbe08 100644
+--- a/extension/conn.c
++++ b/extension/conn.c
+@@ -8,19 +8,19 @@ static long push(long m, double d, int n){
+ static long pop(long m, N*t){
+   *t=Q[0]; N e=Q[--m]; long i=0; for(;;){long c=2*i+1; if(c>=m)break; if(c+1<m&&Q[c+1].d<Q[c].d)c++; if(Q[c].d>=e.d)break; Q[i]=Q[c]; i=c;} if(m)Q[i]=e; return m;}
+ /* same search, cells the net already uses carry no penalty, output is global */
+-int path2(const float*M,const float*H,const unsigned char*O,int L,int FH,int FW,const int*dir,int xl,int xh,int yl,int yh,double pf,double via,int s,int t,int*out,int mx){
++int path2(const float*M,const float*H,const unsigned char*O,int L,int FH,int FW,const int*dir,int xl,int xh,int yl,int yh,double pf,double via,int s,int t,int*out,int mx,const float*K){
+   int h=yh-yl+1,w=xh-xl+1,hw=h*w; long n=(long)L*hw;
+   if(n>cap_n){free(D);free(P);D=malloc(n*sizeof(double));P=malloc(n*sizeof(int));cap_n=n;}
+   for(long i=0;i<n;i++)D[i]=1e300;
+   long m=0; D[s]=0;P[s]=-1;m=push(m,0,s); N c;
+   while(m){ m=pop(m,&c); int u=c.n; if(c.d>D[u])continue; if(u==t)break;
+     int z=u/hw,r=u%hw,y=r/w,x=r%w; long gu=((long)z*FH+yl+y)*FW+xl+x;
+-    float cu=11.0f-M[gu]; if(cu<0||O[gu])cu=0; double ou=(M[gu]<0&&!O[gu])?-M[gu]:0; double hu=(H&&!O[gu])?H[gu]:0;
++    float cu=(K[z]-M[gu])*(11.0f/K[z]); if(cu<0||O[gu])cu=0; double ou=(M[gu]<0&&!O[gu])?-M[gu]:0; double hu=(H&&!O[gu])?H[gu]:0;
+     for(int k=0;k<4;k++){ int v; double q;
+       if(k<2){ if(z==0)continue; int hz=dir[z]==0; long gv;
+         if(hz){int x2=x+(k?1:-1); if(x2<0||x2>=w)continue; v=u+(k?1:-1); gv=gu+(k?1:-1);}
+         else {int y2=y+(k?1:-1); if(y2<0||y2>=h)continue; v=u+(k?w:-w); gv=gu+(k?FW:-FW);}
+-        float cv=11.0f-M[gv]; if(cv<0||O[gv])cv=0; double ov=(M[gv]<0&&!O[gv])?-M[gv]:0;
++        float cv=(K[z]-M[gv])*(11.0f/K[z]); if(cv<0||O[gv])cv=0; double ov=(M[gv]<0&&!O[gv])?-M[gv]:0;
+         q=10.0+cu+cv+pf*(ou+ov); q+=hu; if(H&&!O[gv])q+=H[gv];
+       } else { int z2=z+(k==3?1:-1); if(z2<0||z2>=L)continue; v=u+(k==3?hw:-hw); q=via; }
+       double nd=c.d+q; if(nd<D[v]){D[v]=nd;P[v]=u;m=push(m,nd,v);} } }
+diff --git a/extension/conn.py b/extension/conn.py
+index dbe95b5..02fe692 100644
+--- a/extension/conn.py
++++ b/extension/conn.py
+@@ -1,11 +1,12 @@
+ """Connection level rip-up. Usage conn.py N iters circuits modes [pct]
+ modes are conn (connection score, growing window), fix8 (window margin stays 8), net (whole net ripped, growing window)"""
+ import sys, os, json, time, ctypes, pickle, numpy as np
+-import fast, real, run, router as R
++import fast, real, run, tech, router as R
+ lib = ctypes.CDLL(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'connlib.so'))
+ fp, ip, bp = (ctypes.POINTER(t) for t in (ctypes.c_float, ctypes.c_int, ctypes.c_ubyte))
+ MX = 1 << 20
+ buf = np.empty(MX, np.int32)
++KL = tech.k_of(32); KA = KL.ctypes.data_as(fp)
+ 
+ 
+ class Net:
+@@ -95,7 +96,7 @@ def main(N, I, c, mode, pct, pre=None):
+                 yl, yh = max(0, min(a[1], b[1]) - m), min(H - 1, max(a[1], b[1]) + m)
+                 w, hh = xh - xl + 1, yh - yl + 1
+                 idx = lambda t: (t[0] * hh + t[1] - yl) * w + t[2] - xl
+-                g = lib.path2(M_, H_, Z_ if mode == 'noown' else O_, L, H, W, D_, xl, xh, yl, yh, ctypes.c_double(pol.present_factor), ctypes.c_double(pol.via_cost_base), idx(a), idx(b), buf.ctypes.data_as(ip), MX)
++                g = lib.path2(M_, H_, Z_ if mode == 'noown' else O_, L, H, W, D_, xl, xh, yl, yh, ctypes.c_double(pol.present_factor), ctypes.c_double(pol.via_cost_base), idx(a), idx(b), buf.ctypes.data_as(ip), MX, KA)
+                 assert 0 < g < MX
+                 p = buf[:g].copy(); q.p[i] = p
+                 z = p[own[p] == 0].astype(np.int64)
+@@ -120,6 +121,7 @@ def main(N, I, c, mode, pct, pre=None):
+         if len(np.setxor1d(np.unique(np.concatenate(q.p)), cells[n])): bad += 1
+     d = json.load(open(out)); d.update(ok=ok, bad=bad); json.dump(d, open(out, 'w'))
+     if os.environ.get('KEEPCELLS'): pickle.dump({n: u.astype(np.int64) for n, u in cells.items()}, open(out[:-5] + '_cells.pkl', 'wb'))
++    if os.environ.get('KEEPCELLS'): pickle.dump({n: q.p for n, q in C.items() if q.p and q.p[0] is not None}, open(out[:-5] + '_paths.pkl', 'wb'))
+     if N > 0: np.save(f'{real.OUT}/map_{c}_{N}_cn_{mode}.npy', np.maximum(-cap, 0).sum(0))
+     print(tag, [round(x[1]) for x in tr], 'ok', ok, 'bad', bad, 'time', round(sum(ts)), nm[0], nm[-1], wv[0], wv[-1], flush=True)
+ 
+diff --git a/extension/elmore.py b/extension/elmore.py
+index 7c7c5b3..96cdec1 100644
+--- a/extension/elmore.py
++++ b/extension/elmore.py
+@@ -3,19 +3,20 @@ import re, io, gzip, collections
+ from collections import deque
+ import numpy as np
+ 
++import tech
+ from paths import TECH
++RCF, LEF, LIBS = tech.files(TECH)
+ # set_layer_rc of OpenROAD's nangate45 platform, kohm/um and fF/um (liberty units)
+-RW = {k: (float(v[0]), float(v[1])) for k, v in
+-      ((l.split()[2], (l.split()[4], l.split()[6])) for l in open(f'{TECH}/setRC.tcl') if l.startswith('set_layer_rc -layer'))}
++RW = tech.rc(RCF)
+ 
+ 
+ def via_r():
+     """single cut via resistance from the tech LEF, in kohm"""
+     out, lay = {}, None
+-    for l in open(f'{TECH}/lef/NangateOpenCellLibrary.tech.lef'):
++    for l in open(LEF):
+         t = l.split()
+         if t[:1] == ['LAYER']: lay = t[1]
+-        elif lay and lay.startswith('via') and t[:1] == ['RESISTANCE']: out[lay] = float(t[1]) / 1000
++        elif lay in tech.VIA and t[:1] == ['RESISTANCE']: out[lay] = float(t[1]) / 1000
+     return out
+ 
+ 
+@@ -35,7 +36,7 @@ def lib_pins(paths):
+                 m = re.match(r'direction\s*:\s*"?(\w+)', s)
+                 if m and dirn is None: dirn = m.group(1)
+                 m = re.match(r'capacitance\s*:\s*([\d.eE+-]+)', s)
+-                if m and cap is None: cap = float(m.group(1))
++                if m and cap is None: cap = float(m.group(1)) * tech.CF
+             depth += l.count('{') - l.count('}')
+             if pin is not None and depth <= pdepth:
+                 out[cell][pin] = (dirn, cap or 0.0); pin = None
+@@ -50,8 +51,8 @@ def masters(path, insts):
+         for l in f:
+             if l.startswith('COMPONENTS'): on = True; continue
+             if l.startswith('END COMPONENTS'): break
+-            if on and l.startswith('- '):
+-                t = l.split()
++            t = l.split()
++            if on and t[:1] == ['-']:
+                 if t[1] in insts: out[t[1]] = t[2]
+     return out
+ 
+@@ -60,9 +61,9 @@ class Net:
+     def __init__(self, shape, hl, vl, dirs, vr):
+         self.L, self.H, self.W = shape
+         self.hl, self.vl, self.dirs = hl, vl, dirs
+-        names = [f'metal{z + 1}' for z in range(self.L)]
++        names = tech.LAY[:self.L]
+         self.r = np.array([RW[n][0] for n in names]); self.c = np.array([RW[n][1] for n in names])
+-        self.rv = np.array([vr[f'via{z + 1}'] for z in range(self.L - 1)])
++        self.rv = np.array([vr[tech.VIA[z]] for z in range(self.L - 1)])
+ 
+     def delays(self, cells, root, sinks, caps):
+         """Elmore delay (ps) at each sink, total wire cap (fF), wirelength (um). None for an unreached sink."""
+diff --git a/extension/fast.py b/extension/fast.py
+index 8277e3d..b9f8471 100644
+--- a/extension/fast.py
++++ b/extension/fast.py
+@@ -6,6 +6,7 @@ import numpy as np
+ import rustworkx as rx
+ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ import router as R
++import tech
+ 
+ f32 = np.float32
+ 
+@@ -39,7 +40,8 @@ def supp(pol, sub, hs, a, b):
+ def build(sub, hs, dirs, base, clip, pol, via):
+     L, H, W = sub.shape
+     a, b, ea, eb, nv = topo(L, H, W, dirs)
+-    c = f32(11.0) - sub.ravel()
++    k = tech.k_of(L)[:, None, None]
++    c = ((k - sub) * (f32(11.0) / k)).ravel()
+     if clip:
+         c = np.maximum(f32(0), c)
+     w = f32(base) + c[a] + c[b]
+diff --git a/extension/real.py b/extension/real.py
+index 305d1ca..70ba786 100644
+--- a/extension/real.py
++++ b/extension/real.py
+@@ -2,13 +2,14 @@
+ import os, sys, time, json, pickle, contextlib, io
+ import numpy as np
+ from multiprocessing import Pool
+-import fast, run, floor as F, attribution as A
++import fast, run, tech, floor as F, attribution as A
+ import router as R
+ from utils import read_cap, read_net
+ 
+ from paths import DATA as D, OUT
+ os.makedirs(OUT, exist_ok=True)
+ fast.on()
++if tech.SKY: R.K_LAYER = [float(v) for v in tech.K]
+ 
+ 
+ class Policy(run.Policy):
+diff --git a/extension/tconn.c b/extension/tconn.c
+index f4ea344..a1c882f 100644
+--- a/extension/tconn.c
++++ b/extension/tconn.c
+@@ -8,19 +8,19 @@ static long push(long m, double d, int n){
+ static long pop(long m, N*t){
+   *t=Q[0]; N e=Q[--m]; long i=0; for(;;){long c=2*i+1; if(c>=m)break; if(c+1<m&&Q[c+1].d<Q[c].d)c++; if(Q[c].d>=e.d)break; Q[i]=Q[c]; i=c;} if(m)Q[i]=e; return m;}
+ /* same search, cells the net already uses carry no penalty, output is global */
+-int path2(const float*M,const float*H,const unsigned char*O,int L,int FH,int FW,const int*dir,int xl,int xh,int yl,int yh,double pf,double via,int s,int t,int*out,int mx,double wa,double wb){
++int path2(const float*M,const float*H,const unsigned char*O,int L,int FH,int FW,const int*dir,int xl,int xh,int yl,int yh,double pf,double via,int s,int t,int*out,int mx,double wa,double wb,const float*K){
+   int h=yh-yl+1,w=xh-xl+1,hw=h*w; long n=(long)L*hw;
+   if(n>cap_n){free(D);free(P);D=malloc(n*sizeof(double));P=malloc(n*sizeof(int));cap_n=n;}
+   for(long i=0;i<n;i++)D[i]=1e300;
+   long m=0; D[s]=0;P[s]=-1;m=push(m,0,s); N c;
+   while(m){ m=pop(m,&c); int u=c.n; if(c.d>D[u])continue; if(u==t)break;
+     int z=u/hw,r=u%hw,y=r/w,x=r%w; long gu=((long)z*FH+yl+y)*FW+xl+x;
+-    float cu=11.0f-M[gu]; if(cu<0||O[gu])cu=0; double ou=(M[gu]<0&&!O[gu])?-M[gu]:0; double hu=(H&&!O[gu])?H[gu]:0;
++    float cu=(K[z]-M[gu])*(11.0f/K[z]); if(cu<0||O[gu])cu=0; double ou=(M[gu]<0&&!O[gu])?-M[gu]:0; double hu=(H&&!O[gu])?H[gu]:0;
+     for(int k=0;k<4;k++){ int v; double q;
+       if(k<2){ if(z==0)continue; int hz=dir[z]==0; long gv;
+         if(hz){int x2=x+(k?1:-1); if(x2<0||x2>=w)continue; v=u+(k?1:-1); gv=gu+(k?1:-1);}
+         else {int y2=y+(k?1:-1); if(y2<0||y2>=h)continue; v=u+(k?w:-w); gv=gu+(k?FW:-FW);}
+-        float cv=11.0f-M[gv]; if(cv<0||O[gv])cv=0; double ov=(M[gv]<0&&!O[gv])?-M[gv]:0;
++        float cv=(K[z]-M[gv])*(11.0f/K[z]); if(cv<0||O[gv])cv=0; double ov=(M[gv]<0&&!O[gv])?-M[gv]:0;
+         q=cu+cv+pf*(ou+ov)+hu; if(H&&!O[gv])q+=H[gv]; q=wa*10.0+wb*q;
+       } else { int z2=z+(k==3?1:-1); if(z2<0||z2>=L)continue; v=u+(k==3?hw:-hw); q=via; }
+       double nd=c.d+q; if(nd<D[v]){D[v]=nd;P[v]=u;m=push(m,nd,v);} } }
+diff --git a/extension/tech.py b/extension/tech.py
+new file mode 100644
+index 0000000..68f53f8
+--- /dev/null
++++ b/extension/tech.py
+@@ -0,0 +1,32 @@
++"""Technology settings. AR_PDK=sky130 picks Sky130, anything else is NanGate45 as published."""
++import glob, os, re
++import numpy as np
++
++SKY = os.environ.get('AR_PDK', '') == 'sky130'
++DBU = 1000 if SKY else 2000          # database units per um
++CF = 1000.0 if SKY else 1.0          # liberty capacitance unit to fF
++LAY = ['li1', 'met1', 'met2', 'met3', 'met4', 'met5'] if SKY else [f'metal{i}' for i in range(1, 11)]
++VIA = ['mcon', 'via', 'via2', 'via3', 'via4'] if SKY else [f'via{i}' for i in range(1, 10)]
++# tracks of an empty GCell plus one. The published cost uses 11 on every layer
++K = [11, 21, 16, 11, 7, 3] if SKY else [11] * 10
++
++
++def k_of(L):
++    return np.array(K[:L] + [11] * (L - len(K)), np.float32)
++
++
++def rc(p):
++    """layer -> (kohm/um, fF/um), read by flag name"""
++    out = {}
++    for l in open(p):
++        m = re.match(r'\s*set_layer_rc\s+-layer\s+(\S+)', l)
++        if m:
++            f = lambda k: float(re.search(k + r'\s+(\S+)', l).group(1))
++            out[m.group(1)] = (f('-resistance'), f('-capacitance') * CF)
++    return out
++
++
++def files(tech):
++    """RC file, tech LEF, liberty files"""
++    if SKY: return f'{tech}/setRC.tcl', f'{tech}/tech.tlef', [f'{tech}/cells.lib']
++    return f'{tech}/setRC.tcl', f'{tech}/lef/NangateOpenCellLibrary.tech.lef', [f'{tech}/lib/NangateOpenCellLibrary_typical.lib'] + sorted(glob.glob(f'{tech}/lib/fakeram45_*.lib'))
+diff --git a/extension/timed.py b/extension/timed.py
+index 36fed92..037756d 100644
+--- a/extension/timed.py
++++ b/extension/timed.py
+@@ -3,13 +3,17 @@ modes are tg (guard on, window margin 8). TOL is the extra delay in ps allowed f
+ import sys, os, json, time, ctypes, pickle, numpy as np
+ import fast, real, run, router as R
+ lib = ctypes.CDLL(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tconnlib.so'))
+-import glob, elmore as EL
+-from paths import BENCH, TECH
++import elmore as EL, tech
++from paths import BENCH
+ CLK = {'ARIANE': 8000.0, 'mempool_tile': 6000.0, 'NVDLA': 70000.0, 'BSG': 52000.0}
+ DEF = {'ARIANE': 'ariane', 'mempool_tile': 'mempool_tile_wrap', 'NVDLA': 'NV_NVDLA_partition_c', 'BSG': 'bsg_chip'}
++if tech.SKY:
++    import collections
++    CLK = collections.defaultdict(lambda: float(os.environ['AR_CLK_PS']))
+ fp, ip, bp = (ctypes.POINTER(t) for t in (ctypes.c_float, ctypes.c_int, ctypes.c_ubyte))
+ MX = 1 << 20
+ buf = np.empty(MX, np.int32)
++KL = tech.k_of(32); KA = KL.ctypes.data_as(fp)
+ 
+ 
+ class Net:
+@@ -39,12 +43,12 @@ def edges(q, HW):
+ def timing(c, data, net, cells, shape):
+     """root, sinks, loads, slack (ps), delay budget (ps) and criticality of every timed net"""
+     L, H, W = shape
+-    lib = EL.lib_pins([f'{TECH}/lib/NangateOpenCellLibrary_typical.lib'] + sorted(glob.glob(f'{TECH}/lib/fakeram45_*.lib')))
+-    lib['fakeram45_256x64'] = lib['fakeram45_512x64']
++    lib = EL.lib_pins(EL.LIBS)
++    if not tech.SKY: lib['fakeram45_256x64'] = lib['fakeram45_512x64']
+     insts = {p[0].rsplit('/', 1)[0] for n in cells for p in net[n] if '/' in p[0]}
+-    d = DEF[c]
++    d = DEF.get(c, c)
+     M = EL.masters(f'{BENCH}/{d}/{d}.def', insts)
+-    G = EL.Net(shape, np.array(data['horizontal_GCell_edge_lengths']) / 2000, np.array(data['vertical_GCell_edge_lengths']) / 2000, data['layerDirections'], EL.via_r())
++    G = EL.Net(shape, np.array(data['horizontal_GCell_edge_lengths']) / tech.DBU, np.array(data['vertical_GCell_edge_lengths']) / tech.DBU, data['layerDirections'], EL.via_r())
+     def pin(nm):
+         if '/' not in nm: return None
+         i, p = nm.rsplit('/', 1); m = lib.get(M.get(i), {})
+@@ -63,6 +67,7 @@ def timing(c, data, net, cells, shape):
+         tol = float(os.environ.get('TOL', '0'))
+         bud = np.where(sl < 1e15, d0 + np.where(sl < 0, tol, sl) + 1.0, np.inf)
+         T[n] = dict(root=cl(dv), sinks=sc, caps=caps, bud=bud, crit=float(min(0.99, max(0.0, 1 - sl[sl < 1e15].min() / CLK[c]))))
++    if len(T) < 0.5 * len(cells): print('WARNING only', len(T), 'of', len(cells), 'nets are timed', flush=True)
+     return G, T
+ 
+ 
+@@ -131,7 +136,7 @@ def main(N, I, c, mode, pct, pre=None):
+                 yl, yh = max(0, min(a[1], b[1]) - m), min(H - 1, max(a[1], b[1]) + m)
+                 w, hh = xh - xl + 1, yh - yl + 1
+                 idx = lambda t: (t[0] * hh + t[1] - yl) * w + t[2] - xl
+-                g = lib.path2(M_, H_, Z_ if mode == 'noown' else O_, L, H, W, D_, xl, xh, yl, yh, ctypes.c_double(pol.present_factor), ctypes.c_double(pol.via_cost_base), idx(a), idx(b), buf.ctypes.data_as(ip), MX, ctypes.c_double(1.0), ctypes.c_double(wb))
++                g = lib.path2(M_, H_, Z_ if mode == 'noown' else O_, L, H, W, D_, xl, xh, yl, yh, ctypes.c_double(pol.present_factor), ctypes.c_double(pol.via_cost_base), idx(a), idx(b), buf.ctypes.data_as(ip), MX, ctypes.c_double(1.0), ctypes.c_double(wb), KA)
+                 assert 0 < g < MX
+                 p = buf[:g].copy(); q.p[i] = p
+                 z = p[own[p] == 0].astype(np.int64)
+@@ -160,6 +165,7 @@ def main(N, I, c, mode, pct, pre=None):
+         if len(np.setxor1d(np.unique(np.concatenate(q.p)), cells[n])): bad += 1
+     d = json.load(open(out)); d.update(ok=ok, bad=bad); json.dump(d, open(out, 'w'))
+     if os.environ.get('KEEPCELLS'): pickle.dump({n: u.astype(np.int64) for n, u in cells.items()}, open(out[:-5] + '_cells.pkl', 'wb'))
++    if os.environ.get('KEEPCELLS'): pickle.dump({n: q.p for n, q in C.items() if q.p and q.p[0] is not None}, open(out[:-5] + '_paths.pkl', 'wb'))
+     if N > 0: np.save(f'{real.OUT}/map_{c}_{N}_tm_{mode}.npy', np.maximum(-cap, 0).sum(0))
+     print(tag, 'reverted', nrev, [round(x[1]) for x in tr], 'ok', ok, 'bad', bad, 'time', round(sum(ts)), nm[0], nm[-1], wv[0], wv[-1], flush=True)
+ 
+diff --git a/router.py b/router.py
+index 869fb89..e8bcc5c 100644
+--- a/router.py
++++ b/router.py
+@@ -102,9 +102,13 @@ def _net_min_slack(net_data):
+     return min(slacks) if slacks else 0.0
+ 
+ 
++K_LAYER = []
++
++
+ def _edge_weight(cap, z, y1, x1, y2, x2, criticality=0.0):
+     base = 10.0 - criticality * 3.0
+-    return base + (11.0 - cap[z, y1, x1]) + (11.0 - cap[z, y2, x2])
++    k = K_LAYER[z] if z < len(K_LAYER) else 11.0
++    return base + (k - cap[z, y1, x1]) * 11.0 / k + (k - cap[z, y2, x2]) * 11.0 / k
+ 
+ 
+ MAX_STEINER_AREA = 2500

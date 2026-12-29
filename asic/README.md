@@ -26,6 +26,10 @@ Close view of 30 um by 30 um without metal 5
 
 ![Close view of the layout](../docs/images/pipeline_layout_zoom.png)
 
+## AlphaRoute version
+
+The [alpharoute](alpharoute) folder routes the same placed chip with AlphaRoute in place of the global router of OpenROAD.
+
 ## Problems found on the way
 
 * The first run used a 12 ns clock and missed timing at the slow corner by 0.35 ns. The clock was changed to 15 ns.
