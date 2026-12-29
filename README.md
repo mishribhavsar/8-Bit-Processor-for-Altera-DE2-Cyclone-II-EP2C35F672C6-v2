@@ -62,32 +62,15 @@ These numbers are from Yosys and nextpnr for a Lattice ECP5 and are only meant t
 
 ### Layout of the pipeline on Sky130
 
-The 3 stage pipeline was also taken from Verilog to GDSII with the open source Sky130 PDK. The flow uses Yosys and OpenROAD with KLayout for the DRC and Magic with Netgen for the LVS.
+The 3 stage pipeline was also taken from Verilog to GDSII with the open source Sky130 PDK. The flow uses Yosys and OpenROAD with KLayout for the DRC and Magic with Netgen for the LVS. The global routing was done with [AlphaRoute](https://github.com/mishribhavsar/AlphaRoute_Extended_Version) in place of the global router of OpenROAD.
 
-![Layout of the pipeline in KLayout](docs/images/pipeline_layout.png)
+![Layout of the pipeline routed with AlphaRoute in KLayout](docs/images/pipeline_layout.png)
 
-| | |
-|---|---|
-| Clock | 15 ns (66.7 MHz) |
-| Setup slack at 100 °C and 1.60 V | 0.35 ns |
-| Hold slack at −40 °C and 1.95 V | 0.15 ns |
-| Cells after synthesis | 7814 |
-| Flip flops | 2257 |
-| Die | 454.5 µm × 454.5 µm |
-| DRC and antenna violations | 0 |
-| LVS | match |
+The chip has 7814 cells after synthesis and 2257 of them are flip flops. Most of the flip flops are the 254 byte data memory. The die is 454.5 µm × 454.5 µm and the clock is 15 ns (66.7 MHz).
 
-Most of the flip flops are the 254 byte data memory. The final gates were simulated on 12 inputs and gave the correct sum each time.
+### AlphaRoute compared with OpenROAD
 
-This is only the core without pads or metal fill and it has not been fabricated. The program is fixed in the ROM during synthesis. One net is above the slew limit by 0.02 ns at the slow corner.
-
-The scripts and reports are in [asic](asic).
-
-### Global routing with AlphaRoute
-
-The same chip was routed again with [AlphaRoute](https://github.com/mishribhavsar/AlphaRoute_Extended_Version) in place of the global router of OpenROAD. This is the timing aware version of the router. The placement and the clock routes are the same in both so only the routes of the signal nets differ.
-
-AlphaRoute finds the congested connections of a net and reroutes only those with a maze search. It then works out the wire delay to every pin of the net and puts the old route back if a pin goes over its slack. The routes go to the detailed router of OpenROAD which draws the final wires.
+The same chip was routed with both global routers. The placement and the clock routes are the same so only the routes of the signal nets differ.
 
 | | OpenROAD | AlphaRoute |
 |---|---|---|
@@ -95,6 +78,11 @@ AlphaRoute finds the congested connections of a net and reroutes only those with
 | Violations at the end | 0 | 0 |
 | Wire length | 344,909 µm | 340,431 µm |
 | Vias | 81,931 | 80,279 |
+| Metal 1 | 144,161 µm | 127,518 µm |
+| Metal 2 | 159,410 µm | 147,634 µm |
+| Metal 3 | 34,682 µm | 47,754 µm |
+| Metal 4 | 6,443 µm | 16,386 µm |
+| Metal 5 | 0 µm | 967 µm |
 | Setup slack at 100 °C and 1.60 V | 0.35 ns | 0.34 ns |
 | Hold slack at −40 °C and 1.95 V | 0.15 ns | 0.16 ns |
 | DRC and antenna violations | 0 | 0 |
@@ -102,9 +90,15 @@ AlphaRoute finds the congested connections of a net and reroutes only those with
 
 AlphaRoute starts the detailed router with 38% fewer violations and uses 1.3% less wire and 2% fewer vias at the same clock. It moves wires from metal 1 and metal 2 up to metal 3 and metal 4. The likely reason for fewer violations is that this leaves more room around the cell pins.
 
+This is the timing aware version of AlphaRoute. It finds the congested connections of a net and reroutes only those with a maze search. It then works out the wire delay to every pin of the net and puts the old route back if a pin goes over its slack. The routes go to the detailed router of OpenROAD which draws the final wires.
+
 The delay check ran on all 8,260 signal nets and did not have to put any route back because the wire delays on this chip are small compared to the slack. This is the result for one chip and may not hold for others.
 
-The picture and the table in the section above are for the OpenROAD version. The scripts and results of this version are in [asic/alpharoute](asic/alpharoute).
+The final gates of both versions were simulated on 12 inputs and gave the correct sum each time. In the OpenROAD version one net is above the slew limit by 0.02 ns at the slow corner and the AlphaRoute version has none.
+
+This is only the core without pads or metal fill and it has not been fabricated. The program is fixed in the ROM during synthesis.
+
+The scripts and reports of the OpenROAD version are in [asic](asic) and those of the AlphaRoute version are in [asic/alpharoute](asic/alpharoute).
 
 ## Instruction set
 
